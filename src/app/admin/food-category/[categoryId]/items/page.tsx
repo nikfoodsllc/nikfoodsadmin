@@ -165,14 +165,9 @@ export default function CategoryItemsPage() {
           const daywiseData = await daywiseResponse.json();
           const mappingsByDay = daywiseData.data?.mappingsByDay || [];
 
-          // Create a Set of enabled dates for efficient lookup
-          const enabledDatesSet = new Set(
-            availableDates.map((date) => date.date)
-          );
-
-          // Filter mappings to only include enabled dates, then transform
+          // Keep every saved day as loaded. Filtering by the enabled dates raced the dates loading (an empty list wiped the
+          // whole menu on screen) and made Save drop the items of days that are switched off. The table shows only the enabled days.
           const transformedDayWiseItems: CategoryDayWiseItem[] = mappingsByDay
-            .filter((dayMapping: { day: string }) => enabledDatesSet.has(dayMapping.day))
             .map((dayMapping: {
               day: string;
               mappings: Array<{ foodItemId: { toString: () => string }; sequence: number }>
@@ -204,7 +199,7 @@ export default function CategoryItemsPage() {
       console.error('Error fetching category:', err);
       setError(err instanceof Error ? err.message : 'Failed to load category');
     }
-  }, [token, isAuthenticated, categoryId, availableDates]);
+  }, [token, isAuthenticated, categoryId]);
 
   // Fetch all available food items
   const fetchFoodItems = useCallback(async () => {
