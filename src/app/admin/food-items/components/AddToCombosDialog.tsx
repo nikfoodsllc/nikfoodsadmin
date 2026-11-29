@@ -185,6 +185,8 @@ export default function AddToCombosDialog({ open, item, token, onClose, onSaved 
                 const pick = picks[c._id];
                 const section = pick ? c.sections[pick.sectionIndex] : null;
                 const current = section?.options.map((o) => o.label) ?? [];
+                const hasHere = section?.options.some((o) => o.isThisDish) ?? false;
+                const others = section?.options.filter((o) => !o.isThisDish).map((o) => o.label) ?? [];
                 return (
                   <Box
                     key={c._id}
@@ -250,7 +252,9 @@ export default function AddToCombosDialog({ open, item, token, onClose, onSaved 
                             </>
                           ) : (
                             <>
-                              {current.length ? current.join(', ') : 'Empty'} + <b style={{ color: theme.palette.text.primary }}>{newLabel}</b>
+                              {others.length ? `${others.join(', ')} + ` : ''}
+                              <b style={{ color: theme.palette.text.primary }}>{newLabel}</b>
+                              {hasHere ? ' (already here: its size and quantity are updated)' : ''}
                             </>
                           )}
                         </Typography>
