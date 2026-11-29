@@ -82,7 +82,8 @@ export async function GET(request: NextRequest) {
         })),
         guess: guessSection(c.sections ?? [], info.name),
       }))
-      .sort((a, b) => Number(b.available) - Number(a.available) || a.name.localeCompare(b.name));
+      // available first, then the combos that match the dish (a veg dish lists the veg combos first), then by name
+      .sort((a, b) => Number(b.available) - Number(a.available) || Number(b.veg === info.veg) - Number(a.veg === info.veg) || a.name.localeCompare(b.name));
     return NextResponse.json({ data: { dish: { ...info, sizes: sizesOf(info) }, combos: data } });
   } catch (error) {
     console.error('Error in GET /api/admin/food-items/combo-placement:', error);

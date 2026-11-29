@@ -199,6 +199,9 @@ export default function AddToCombosDialog({ open, item, token, onClose, onSaved 
                     <Box component="label" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', minWidth: 0 }}>
                       <Checkbox size="small" checked={!!pick} onChange={() => toggle(c)} disabled={c.sections.length === 0} />
                       <Typography sx={{ fontWeight: 600, fontSize: '0.95rem', minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>{c.name}</Typography>
+                      {c.sections.some((s) => s.options.some((o) => o.isThisDish)) && (
+                        <Chip size="small" color="success" variant="outlined" label="Has it" sx={{ height: 20, fontSize: 11 }} />
+                      )}
                       {!c.available && <Chip size="small" label="Unavailable" sx={{ height: 20, fontSize: 11 }} />}
                     </Box>
                     {c.sections.length === 0 && (
