@@ -21,7 +21,10 @@ import {
   InputAdornment,
   IconButton,
 } from '@mui/material';
-import { IconSearch, IconX, IconChevronDown, IconChevronRight } from '@tabler/icons-react';
+import { IconSearch, IconX, IconChevronDown, IconChevronRight, IconCirclePlus, IconArrowUp, IconArrowDown } from '@tabler/icons-react';
+import { Snackbar } from '@mui/material';
+import AddToCombosDialog from '@/app/admin/food-items/components/AddToCombosDialog';
+import { moveInDay, setItemOnDays, weekState } from '@/utils/dayWiseSelection';
 import { CategoryDayWiseItem, FoodCategory } from '@/types/order';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAvailableDates } from '@/hooks/useAvailableDates';
@@ -44,6 +47,7 @@ interface FoodItem {
   veg: boolean;
   price: number;
   category?: string[];
+  itemType?: string;
 }
 
 interface ItemGroup {
@@ -91,6 +95,8 @@ export default function DayWiseItemSelector({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const lockedItemIdSet = useMemo(() => new Set(lockedItemIds), [lockedItemIds]);
+  const [comboTarget, setComboTarget] = useState<{ _id: string; name: string } | null>(null);
+  const [comboNote, setComboNote] = useState('');
 
   // Fetch food items and sub-categories on component mount
   useEffect(() => {
@@ -217,6 +223,16 @@ useEffect(() => {
     }
 
     onChange(newDayWiseItems);
+  };
+
+  const shownDays = allDateLabels.map((d) => d.date);
+  const toggleAllWeek = (itemId: string) => {
+    if (disabled) return;
+    onChange(setItemOnDays(value, shownDays, itemId, weekState(value, shownDays, itemId) !== 'all'));
+  };
+  const moveItem = (day: string, groupIds: string[], itemId: string, dir: -1 | 1) => {
+    if (disabled) return;
+    onChange(value.map((v) => (v.day === day ? { ...v, items: moveInDay(v.items, groupIds, itemId, dir) } : v)));
   };
 
   const toggleRowLock = (itemId: string) => {
@@ -460,6 +476,23 @@ useEffect(() => {
               }}
             />
           </Tooltip>
+          {allDateLabels.length > 1 && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={weekState(value, shownDays, item._id) === 'all'}
+                  indeterminate={weekState(value, shownDays, item._id) === 'some'}
+                  onChange={() => toggleAllWeek(item._id)}
+                  disabled={disabled}
+                  size="small"
+                  sx={{ py: 0 }}
+                  inputProps={{ 'aria-label': `All week for ${item.name}` }}
+                />
+              }
+              label={<Typography component="span" variant="caption" sx={{ color: '#555' }}>All week</Typography>}
+              sx={{ m: 0, alignItems: 'center', gap: 0.5 }}
+            />
+          )}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
             <Box
               sx={{
@@ -478,6 +511,13 @@ useEffect(() => {
                 {safeFormatCurrency(item.price)}
               </Typography>
             </Box>
+            {item.itemType !== 'combo' && (
+              <Tooltip title="Add to combos">
+                <IconButton size="small" aria-label={`Add ${item.name} to combos`} onClick={() => setComboTarget({ _id: item._id, name: item.name })} sx={{ color: '#16A34A', flexShrink: 0 }}>
+                  <IconCirclePlus size={20} />
+                </IconButton>
+              </Tooltip>
+            )}
           </Box>
         </Box>
       </TableCell>
@@ -832,10 +872,13 @@ useEffect(() => {
             }}
           >
             {allDateLabels.map((dateInfo, dayIndex) => {
+              const dayOrder = value.find((v) => v.day === dateInfo.date)?.items ?? [];
               const picked = baseGroups
                 .map((group) => ({
                   group,
-                  items: group.items.filter((item) => isItemSelectedForDay(dayIndex, item._id)),
+                  items: group.items
+                    .filter((item) => isItemSelectedForDay(dayIndex, item._id))
+                    .sort((a, b) => dayOrder.indexOf(a._id) - dayOrder.indexOf(b._id)),
                 }))
                 .filter((entry) => entry.items.length > 0);
               return (
@@ -868,7 +911,7 @@ useEffect(() => {
                             {group.categoryName}
                           </Typography>
                         )}
-                        {items.map((item) => (
+                        {items.map((item, itemIndex) => (
                           <Box key={item._id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.25 }}>
                             <Box
                               sx={{
@@ -879,9 +922,19 @@ useEffect(() => {
                                 backgroundColor: item.veg ? '#4CAF50' : '#F44336',
                               }}
                             />
-                            <Typography variant="body2" sx={{ color: '#333', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+                            <Typography variant="body2" sx={{ color: '#333', lineHeight: 1.3, overflowWrap: 'anywhere', flex: 1, minWidth: 0 }}>
                               {item.name}
                             </Typography>
+                            {items.length > 1 && (
+                              <Box sx={{ display: 'flex', flexShrink: 0 }}>
+                                <IconButton size="small" aria-label={`Move ${item.name} up on ${dateInfo.displayLabel}`} disabled={disabled || itemIndex === 0} onClick={() => moveItem(dateInfo.date, items.map((i) => i._id), item._id, -1)} sx={{ p: 0.75 }}>
+                                  <IconArrowUp size={16} />
+                                </IconButton>
+                                <IconButton size="small" aria-label={`Move ${item.name} down on ${dateInfo.displayLabel}`} disabled={disabled || itemIndex === items.length - 1} onClick={() => moveItem(dateInfo.date, items.map((i) => i._id), item._id, 1)} sx={{ p: 0.75 }}>
+                                  <IconArrowDown size={16} />
+                                </IconButton>
+                              </Box>
+                            )}
                           </Box>
                         ))}
                       </Box>
@@ -900,6 +953,8 @@ useEffect(() => {
           Swipe horizontally to see all dates
         </Typography>
       </Box>
+      <AddToCombosDialog open={Boolean(comboTarget)} item={comboTarget} token={token} onClose={() => setComboTarget(null)} onSaved={(m) => setComboNote(m)} />
+      <Snackbar open={Boolean(comboNote)} autoHideDuration={4000} onClose={() => setComboNote('')} message={comboNote} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
     </Box>
   );
 }
