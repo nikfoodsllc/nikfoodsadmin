@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
     const tokenResult = jwtHandler.generateToken(
       user._id!.toString(),
       user.role === 'PACKER' ? 'packer' : 'admin',
-      '7d' // 7 days expiration
+      '90d' // 90 days (user's request, 2026-11-29)
     );
 
     if (!tokenResult.success || !tokenResult.token) {
@@ -110,8 +110,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Calculate token expiration time (7 days from now)
-    const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    // Calculate token expiration time (90 days from now)
+    const expiresAt = Date.now() + 90 * 24 * 60 * 60 * 1000;
 
     // Prepare response
     const response: LoginResponse = {
