@@ -173,29 +173,8 @@ const allDateLabels = useMemo(() => {
     return value.length > 0 && value.some(item => isDayName(item.day));
   }, [value]);
 
-  // Sync value array with allDateLabels by matching day field
-// remove old dates like Jan 28 automatically
-useEffect(() => {
-
-  if (allDateLabels.length === 0) return;
-
-  const cleanedDayWiseItems: CategoryDayWiseItem[] =
-    allDateLabels.map(dateInfo => {
-
-      const existing = value.find(
-        item => item.day === dateInfo.date
-      );
-
-      return {
-        day: dateInfo.date,
-        items: existing?.items || []
-      };
-
-    });
-
-  onChange(cleanedDayWiseItems);
-
-}, [allDateLabels]);
+  // (No clean-up of old dates here: it raced the page's load and could replace the loaded menu with empty days.
+  // Save only writes today onward, so older days in `value` are harmless.)
 
   const handleItemToggle = (dayIndex: number, itemId: string) => {
     const dateInfo = allDateLabels[dayIndex];
