@@ -43,3 +43,13 @@ describe('moveInDay', () => {
     expect(moveInDay(['a', 'b'], ['a', 'b'], 'b', 1)).toEqual(['a', 'b']);
   });
 });
+
+import { reorderGroupInDay } from './dayWiseSelection';
+describe('reorderGroupInDay', () => {
+  it('moves within the group, other items stay in place', () => {
+    expect(reorderGroupInDay(['a', 'x', 'b', 'c'], ['a', 'b', 'c'], 0, 2)).toEqual(['b', 'x', 'c', 'a']);
+    expect(reorderGroupInDay(['a', 'x', 'b', 'c'], ['a', 'b', 'c'], 2, 0)).toEqual(['c', 'x', 'a', 'b']);
+    expect(reorderGroupInDay(['a', 'b'], ['a', 'b'], 1, 1)).toEqual(['a', 'b']);
+    expect(reorderGroupInDay(['a', 'b'], ['a', 'b'], 0, 5)).toEqual(['a', 'b']);
+  });
+});

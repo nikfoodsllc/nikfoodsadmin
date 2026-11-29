@@ -41,3 +41,19 @@ export function moveInDay(items: string[], groupIds: string[], itemId: string, d
   [next[i], next[j]] = [next[j], next[i]];
   return next;
 }
+
+/**
+ * Drag-and-drop inside one sub-category on one day: move the group item at `from` to `to` (indexes in the group's current
+ * order). The group's slots in the day's list are refilled in the new order; other items keep their places.
+ */
+export function reorderGroupInDay(items: string[], groupIds: string[], from: number, to: number): string[] {
+  const ordered = groupIds.filter((id) => items.includes(id)).sort((a, b) => items.indexOf(a) - items.indexOf(b));
+  if (from === to || from < 0 || to < 0 || from >= ordered.length || to >= ordered.length) return items;
+  const moved = ordered.slice();
+  const [it] = moved.splice(from, 1);
+  moved.splice(to, 0, it);
+  const slots = ordered.map((id) => items.indexOf(id)).sort((a, b) => a - b);
+  const next = items.slice();
+  slots.forEach((slot, k) => { next[slot] = moved[k]; });
+  return next;
+}

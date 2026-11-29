@@ -21,10 +21,11 @@ import {
   InputAdornment,
   IconButton,
 } from '@mui/material';
-import { IconSearch, IconX, IconChevronDown, IconChevronRight, IconCirclePlus, IconArrowUp, IconArrowDown } from '@tabler/icons-react';
+import { IconSearch, IconX, IconChevronDown, IconChevronRight, IconCirclePlus, IconGripVertical } from '@tabler/icons-react';
+import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Snackbar } from '@mui/material';
 import AddToCombosDialog from '@/app/admin/food-items/components/AddToCombosDialog';
-import { moveInDay, setItemOnDays, weekState } from '@/utils/dayWiseSelection';
+import { reorderGroupInDay, setItemOnDays, weekState } from '@/utils/dayWiseSelection';
 import { CategoryDayWiseItem, FoodCategory } from '@/types/order';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAvailableDates } from '@/hooks/useAvailableDates';
@@ -209,9 +210,12 @@ const allDateLabels = useMemo(() => {
     if (disabled) return;
     onChange(setItemOnDays(value, shownDays, itemId, weekState(value, shownDays, itemId) !== 'all'));
   };
-  const moveItem = (day: string, groupIds: string[], itemId: string, dir: -1 | 1) => {
-    if (disabled) return;
-    onChange(value.map((v) => (v.day === day ? { ...v, items: moveInDay(v.items, groupIds, itemId, dir) } : v)));
+  // droppableId = '<day>|<comma separated item ids of that group in shown order>'
+  const handleDragEnd = (result: DropResult) => {
+    if (disabled || !result.destination || result.destination.droppableId !== result.source.droppableId) return;
+    const [day, ids] = result.source.droppableId.split('|');
+    const groupIds = ids ? ids.split(',') : [];
+    onChange(value.map((v) => (v.day === day ? { ...v, items: reorderGroupInDay(v.items, groupIds, result.source.index, result.destination!.index) } : v)));
   };
 
   const toggleRowLock = (itemId: string) => {
@@ -482,7 +486,7 @@ const allDateLabels = useMemo(() => {
                 flexShrink: 0,
               }}
             />
-            <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Box sx={{ minWidth: 0, flex: '0 1 auto' }}>
               <Typography variant="body2" sx={{ fontWeight: 500, color: '#333', lineHeight: 1.2 }}>
                 {item.name}
               </Typography>
@@ -843,6 +847,10 @@ const allDateLabels = useMemo(() => {
           <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#333', mb: 1.5 }}>
             Picked for each day
           </Typography>
+          <Typography variant="caption" sx={{ display: 'block', color: '#666', mb: 1 }}>
+            Drag items to set the order customers see, then press Save Changes.
+          </Typography>
+          <DragDropContext onDragEnd={handleDragEnd}>
           <Box
             sx={{
               display: 'grid',
@@ -880,7 +888,9 @@ const allDateLabels = useMemo(() => {
                       Nothing picked yet
                     </Typography>
                   ) : (
-                    picked.map(({ group, items }) => (
+                    picked.map(({ group, items }) => {
+                      const dropId = `${dateInfo.date}|${items.map((i) => i._id).join(',')}`;
+                      return (
                       <Box key={group.categoryId} sx={{ mb: 1 }}>
                         {showSubCategoryGroups && (
                           <Typography
@@ -890,39 +900,46 @@ const allDateLabels = useMemo(() => {
                             {group.categoryName}
                           </Typography>
                         )}
-                        {items.map((item, itemIndex) => (
-                          <Box key={item._id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.25 }}>
-                            <Box
-                              sx={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: '50%',
-                                flexShrink: 0,
-                                backgroundColor: item.veg ? '#4CAF50' : '#F44336',
-                              }}
-                            />
-                            <Typography variant="body2" sx={{ color: '#333', lineHeight: 1.3, overflowWrap: 'anywhere', flex: 1, minWidth: 0 }}>
-                              {item.name}
-                            </Typography>
-                            {items.length > 1 && (
-                              <Box sx={{ display: 'flex', flexShrink: 0 }}>
-                                <IconButton size="small" aria-label={`Move ${item.name} up on ${dateInfo.displayLabel}`} disabled={disabled || itemIndex === 0} onClick={() => moveItem(dateInfo.date, items.map((i) => i._id), item._id, -1)} sx={{ p: 0.75 }}>
-                                  <IconArrowUp size={16} />
-                                </IconButton>
-                                <IconButton size="small" aria-label={`Move ${item.name} down on ${dateInfo.displayLabel}`} disabled={disabled || itemIndex === items.length - 1} onClick={() => moveItem(dateInfo.date, items.map((i) => i._id), item._id, 1)} sx={{ p: 0.75 }}>
-                                  <IconArrowDown size={16} />
-                                </IconButton>
-                              </Box>
-                            )}
-                          </Box>
-                        ))}
+                        <Droppable droppableId={dropId} isDropDisabled={disabled}>
+                          {(dropProvided) => (
+                            <Box ref={dropProvided.innerRef} {...dropProvided.droppableProps}>
+                              {items.map((item, itemIndex) => (
+                                <Draggable key={item._id} draggableId={`${dateInfo.date}-${item._id}`} index={itemIndex} isDragDisabled={disabled || items.length < 2}>
+                                  {(dragProvided, snapshot) => (
+                                    <Box
+                                      ref={dragProvided.innerRef}
+                                      {...dragProvided.draggableProps}
+                                      {...dragProvided.dragHandleProps}
+                                      aria-label={`Drag ${item.name} to reorder on ${dateInfo.displayLabel}`}
+                                      sx={{
+                                        display: 'flex', alignItems: 'center', gap: 1, py: 0.5, px: 0.5, borderRadius: 1,
+                                        cursor: items.length > 1 ? 'grab' : 'default',
+                                        backgroundColor: snapshot.isDragging ? '#EEF4FF' : 'transparent',
+                                        boxShadow: snapshot.isDragging ? '0 4px 12px rgba(0,0,0,0.12)' : 'none',
+                                      }}
+                                    >
+                                      {items.length > 1 && <IconGripVertical size={16} color="#9CA3AF" style={{ flexShrink: 0 }} />}
+                                      <Box sx={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, backgroundColor: item.veg ? '#4CAF50' : '#F44336' }} />
+                                      <Typography variant="body2" sx={{ color: '#333', lineHeight: 1.3, overflowWrap: 'anywhere', flex: 1, minWidth: 0 }}>
+                                        {item.name}
+                                      </Typography>
+                                    </Box>
+                                  )}
+                                </Draggable>
+                              ))}
+                              {dropProvided.placeholder}
+                            </Box>
+                          )}
+                        </Droppable>
                       </Box>
-                    ))
+                      );
+                    })
                   )}
                 </Box>
               );
             })}
           </Box>
+          </DragDropContext>
         </Box>
       )}
 

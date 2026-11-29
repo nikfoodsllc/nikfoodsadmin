@@ -16,8 +16,19 @@ export default function ToggleRow({ label, caption, checked, onChange, disabled 
   return (
     <Box
       component="label"
-      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1 }}
+      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 1, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1 }}
     >
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        inputProps={{ 'aria-label': label }}
+        sx={{
+          flexShrink: 0, ml: -1,
+          '& .MuiSwitch-switchBase.Mui-checked': { color: '#10B981' },
+          '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: '#10B981' },
+        }}
+      />
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="subtitle2" sx={{ fontWeight: 600, color: '#374151', lineHeight: 1.3 }}>
           {label}
@@ -28,17 +39,6 @@ export default function ToggleRow({ label, caption, checked, onChange, disabled 
           </Typography>
         )}
       </Box>
-      <Switch
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        inputProps={{ 'aria-label': label }}
-        sx={{
-          flexShrink: 0,
-          '& .MuiSwitch-switchBase.Mui-checked': { color: '#10B981' },
-          '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: '#10B981' },
-        }}
-      />
     </Box>
   );
 }
