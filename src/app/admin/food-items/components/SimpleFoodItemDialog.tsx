@@ -347,6 +347,7 @@ export default function SimpleFoodItemDialog({
         }}
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <ToggleRow label="Available" caption="Off hides it from customers." checked={formData.available} onChange={(on) => handleChange('available', on)} disabled={loading} />
           {/* Image Upload */}
           <Box>
             <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600, color: '#374151' }}>
@@ -541,10 +542,7 @@ export default function SimpleFoodItemDialog({
 
           <Divider />
 
-          <ToggleRow label="Available" caption="Off hides it from customers." checked={formData.available} onChange={(on) => handleChange('available', on)} disabled={loading} />
 
-
-          <Divider />
 
           {/* Spice Level Toggle */}
           <ToggleRow label="Spice levels" caption="Customers pick a spice level." checked={Boolean(formData.hasSpiceLevel)} onChange={(on) => handleChange('hasSpiceLevel', on)} disabled={loading} />
