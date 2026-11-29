@@ -74,6 +74,7 @@ interface FoodItemsTableProps {
 
   // ADD THIS
   onDuplicate: (item: FoodItem) => void;
+  onAddToCombos?: (item: FoodItem) => void;
 
   /** Rows ticked for the bulk preparation-type update. */
   selectedIds: Set<string>;
@@ -93,6 +94,7 @@ export default function FoodItemsTable({
   onEdit,
   onDelete,
   onDuplicate,
+  onAddToCombos,
   selectedIds,
   onToggleSelect,
   onToggleSelectPage,
@@ -187,6 +189,7 @@ export default function FoodItemsTable({
                   onEdit={onEdit}
                   onDelete={onDelete}
                   onDuplicate={onDuplicate}
+                  onAddToCombos={onAddToCombos}
                   selected={selectedIds.has(item._id)}
                   onToggleSelect={onToggleSelect}
                 />

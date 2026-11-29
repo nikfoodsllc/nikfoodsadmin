@@ -32,6 +32,7 @@ import SimpleFoodItemDialog from './SimpleFoodItemDialog';
 import PortionsFoodItemDialog from './PortionsFoodItemDialog';
 import ComboFoodItemDialog from './ComboFoodItemDialog';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
+import AddToCombosDialog from './AddToCombosDialog';
 import TableFilters from './TableFilters';
 import { PreparationType } from '@/utils/preparationType';
 import { AllergenBulkMode, AllergenKey } from '@/utils/allergens';
@@ -225,6 +226,7 @@ export default function FoodItemsPage() {
   const [simpleDialogOpen, setSimpleDialogOpen] = useState(false);
   const [portionsDialogOpen, setPortionsDialogOpen] = useState(false);
   const [comboDialogOpen, setComboDialogOpen] = useState(false);
+  const [comboTarget, setComboTarget] = useState<{ _id: string; name: string } | null>(null);
 
   const [dialogLoading, setDialogLoading] = useState(false);
 
@@ -1095,6 +1097,7 @@ export default function FoodItemsPage() {
 
         // NEW PROP
         onDuplicate={handleDuplicateClick}
+        onAddToCombos={(item) => setComboTarget({ _id: item._id, name: item.name })}
         selectedIds={selectedIds}
         onToggleSelect={toggleSelect}
         onToggleSelectPage={toggleSelectPage}
@@ -1122,6 +1125,17 @@ export default function FoodItemsPage() {
       )}
 
       {/* DIALOGS */}
+
+      <AddToCombosDialog
+        open={!!comboTarget}
+        item={comboTarget}
+        token={token}
+        onClose={() => setComboTarget(null)}
+        onSaved={(message) => {
+          showSnackbar(message);
+          fetchItems();
+        }}
+      />
 
       <SimpleFoodItemDialog
         open={simpleDialogOpen}
