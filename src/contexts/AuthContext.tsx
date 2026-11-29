@@ -159,6 +159,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.push('/login');
   }, [router]);
 
+  // A deactivated admin/packer: the admin API answers 401 ACCOUNT_DEACTIVATED (see middleware). Sign out at once.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const original = window.fetch;
+    const wrapped: typeof window.fetch = async (...args) => {
+      const res = await original(...args);
+      if (res.status === 401) {
+        const url = typeof args[0] === 'string' ? args[0] : args[0] instanceof URL ? args[0].href : (args[0] as Request).url;
+        if (url.includes('/api/admin')) {
+          const body = await res.clone().json().catch(() => null);
+          if (body?.code === 'ACCOUNT_DEACTIVATED') logout();
+        }
+      }
+      return res;
+    };
+    window.fetch = wrapped;
+    return () => {
+      if (window.fetch === wrapped) window.fetch = original;
+    };
+  }, [logout]);
+
   const value: AuthContextType = {
     user: state.user,
     token: state.token,
