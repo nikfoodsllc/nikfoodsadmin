@@ -2,7 +2,8 @@
 
 import { Fragment, ReactNode } from 'react';
 import { Box, TableRow as MuiTableRow, TableCell, Typography, IconButton, Checkbox } from '@mui/material';
-import { IconEdit, IconTrash, IconCopy  } from '@tabler/icons-react';
+import { IconEdit, IconTrash, IconCopy, IconCirclePlus } from '@tabler/icons-react';
+import Tooltip from '@mui/material/Tooltip';
 import Image from 'next/image';
 import TypeBadge from './TypeBadge';
 import PreparationBadge from './PreparationBadge';
@@ -57,13 +58,15 @@ interface TableRowProps {
   /** Columns to show, in order. */
   columns: { key: string }[];
   onEdit: (item: FoodItem) => void;
+  /** Food Items > Add to combos (not shown for combos themselves) */
+  onAddToCombos?: (item: FoodItem) => void;
   onDelete: (item: FoodItem) => void;
   onDuplicate: (item: FoodItem) => void;
   selected: boolean;
   onToggleSelect: (id: string) => void;
 }
 
-export default function TableRow({ item, index, columns, onEdit, onDelete, onDuplicate, selected, onToggleSelect }: TableRowProps) {
+export default function TableRow({ item, index, columns, onEdit, onDelete, onDuplicate, onAddToCombos, selected, onToggleSelect }: TableRowProps) {
   const cells: Record<string, ReactNode> = {
     // Select (for the bulk preparation-type update)
     select: (
@@ -116,6 +119,18 @@ export default function TableRow({ item, index, columns, onEdit, onDelete, onDup
       >
         <IconCopy size={18} />
       </IconButton>
+                {onAddToCombos && item.itemType !== 'combo' && (
+                  <Tooltip title="Add to combos">
+                    <IconButton
+                      size="small"
+                      aria-label={`Add ${item.name} to combos`}
+                      onClick={() => onAddToCombos(item)}
+                      sx={{ color: '#059669', '&:hover': { backgroundColor: '#D1FAE5' } }}
+                    >
+                      <IconCirclePlus size={18} />
+                    </IconButton>
+                  </Tooltip>
+                )}
               </Box>
             </TableCell>
     ),

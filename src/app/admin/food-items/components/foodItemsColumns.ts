@@ -16,7 +16,7 @@ export const FOOD_ITEMS_COLUMNS_STORAGE_KEY = 'admin_food_items_table_columns';
  */
 export const FOOD_ITEMS_COLUMNS: FoodItemsColumnDef[] = [
   { key: 'select', label: '', defaultWidth: 48, locked: true, skeleton: 'text', skeletonWidth: 20 },
-  { key: 'actions', label: 'Actions', defaultWidth: 120, locked: true, skeleton: 'circles' },
+  { key: 'actions', label: 'Actions', defaultWidth: 156, locked: true, skeleton: 'circles' },
   { key: 'available', label: 'Available', defaultWidth: 125, skeleton: 'pill', skeletonWidth: 90 },
   { key: 'image', label: 'Image', defaultWidth: 100, skeleton: 'image' },
   { key: 'name', label: 'Name', defaultWidth: 240, skeleton: 'text', skeletonWidth: 140 },
