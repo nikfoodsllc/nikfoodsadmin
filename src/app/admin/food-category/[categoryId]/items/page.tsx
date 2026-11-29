@@ -185,7 +185,8 @@ export default function CategoryItemsPage() {
 
           if (seq !== loadSeq.current) return;
           setDayWiseItems(transformedDayWiseItems);
-          setLoadedAssignmentCount(transformedDayWiseItems.reduce((n, d) => n + d.items.length, 0));
+          // only today onward: Save never touches earlier days, so they must not count toward the 'remove most' warning
+          setLoadedAssignmentCount(dayItemsToSave(transformedDayWiseItems, pacificToday()).reduce((n, d) => n + d.items.length, 0));
           setDataReady(true);
         } catch (err) {
           console.error('Error fetching day-wise items:', err);
