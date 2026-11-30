@@ -468,7 +468,6 @@ const allDateLabels = useMemo(() => {
               control={
                 <Checkbox
                   checked={weekState(value, shownDays, item._id) === 'all'}
-                  indeterminate={weekState(value, shownDays, item._id) === 'some'}
                   onChange={() => toggleAllWeek(item._id)}
                   disabled={disabled}
                   size="small"
