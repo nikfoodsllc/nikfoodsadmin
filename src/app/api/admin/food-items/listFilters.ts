@@ -1,3 +1,4 @@
+import { ObjectId } from 'mongodb';
 import { isAllergenKey } from '@/utils/allergens';
 /**
  * The column filters of the Food Items table, as a MongoDB filter. Missing values count the way the
@@ -68,4 +69,15 @@ export function foodItemListFilters(params: URLSearchParams): Record<string, unk
 export function stockLevelParam(params: URLSearchParams): 'ok' | 'low' | 'out' | null {
   const v = params.get('stock');
   return v === 'ok' || v === 'low' || v === 'out' ? v : null;
+}
+
+/** Combos that have any of these dishes as a choice (sections store the id as text, the older comboItems list as an ObjectId). */
+export function comboContainsFilter(dishIds: string[]): Array<Record<string, unknown>> {
+  const ids = dishIds.filter((id) => ObjectId.isValid(id));
+  if (ids.length === 0) return [];
+  const both = [...ids, ...ids.map((id) => new ObjectId(id))];
+  return [
+    { itemType: 'combo', 'sections.selectedItems.item': { $in: both } },
+    { itemType: 'combo', 'comboItems.item': { $in: both } },
+  ];
 }
