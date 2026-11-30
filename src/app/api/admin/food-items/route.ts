@@ -17,7 +17,8 @@ import { cleanHeatingInstruction } from '@/utils/heatingInstructions';
 import { cleanUnitQuantity } from '@/utils/unitQuantity';
 import { cleanRecipeLines, type RecipeLine } from '@/utils/recipeItems';
 import { rememberHeatingInstruction } from '@/lib/heatingInstructionsLibrary';
-import { foodItemListFilters, stockLevelParam } from './listFilters';
+import { comboContainsFilter, foodItemListFilters, stockLevelParam } from './listFilters';
+import { escapeRegex } from '@/utils/itemSearch';
 
 // Interface for available days
 interface AvailableDay {
@@ -550,8 +551,12 @@ export async function GET(request: NextRequest) {
     const filter: any = {};
 
     // Search by name (case-insensitive)
+    // Search by name (case-insensitive); a dish's name also finds the combos that contain it ("rajma" lists Rajma and its combos)
     if (search) {
-      filter.name = { $regex: search, $options: 'i' };
+      const nameRx = { $regex: escapeRegex(search), $options: 'i' };
+      const named = await db.read<FoodItem>('fooditems', { name: nameRx, itemType: { $ne: 'combo' } });
+      const partIds = (named.success && named.data ? named.data : []).map((d) => String((d as unknown as { _id: unknown })._id));
+      filter.$and = [{ $or: [{ name: nameRx }, ...comboContainsFilter(partIds)] }];
     }
 
     // Filter by category using CategoryFoodMapping collection
