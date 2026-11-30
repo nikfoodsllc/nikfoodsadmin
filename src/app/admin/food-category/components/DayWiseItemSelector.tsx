@@ -39,7 +39,7 @@ import {
 } from '@/utils/days';
 import { safeFormatCurrency } from '@/utils/currency';
 import { isTodayOrLater } from '@/utils/lockedMenu';
-import { nameMatchesSearch } from '@/utils/itemSearch';
+import { itemMatchesSearch } from '@/utils/itemSearch';
 
 interface FoodItem {
   _id: string;
@@ -49,6 +49,8 @@ interface FoodItem {
   price: number;
   category?: string[];
   itemType?: string;
+  sections?: Array<{ selectedItems?: Array<{ item?: unknown }> }>;
+  comboItems?: Array<{ item?: unknown }>;
 }
 
 interface ItemGroup {
@@ -381,6 +383,8 @@ const allDateLabels = useMemo(() => {
   // sub-category sections start folded; a search opens the ones that have matches
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const searching = search.trim().length > 0;
+  // every dish's name, so a search for a dish also finds the combos that contain it
+  const nameById = useMemo(() => new Map(foodItems.map((f) => [String(f._id), f.name])), [foodItems]);
   const isGroupOpen = (group: ItemGroup) =>
     !showSubCategoryGroups || searching || expandedGroups.has(group.categoryId);
   const toggleGroup = (groupId: string) =>
@@ -396,10 +400,10 @@ const allDateLabels = useMemo(() => {
     () =>
       searching
         ? baseGroups
-            .map((group) => ({ ...group, items: group.items.filter((item) => nameMatchesSearch(item.name, search)) }))
+            .map((group) => ({ ...group, items: group.items.filter((item) => itemMatchesSearch(item, search, nameById)) }))
             .filter((group) => group.items.length > 0)
         : baseGroups,
-    [baseGroups, search, searching]
+    [baseGroups, search, searching, nameById]
   );
 
   const baseItemCount = baseGroups.reduce((count, group) => count + group.items.length, 0);

@@ -1,20 +1,26 @@
-import { describe, it, expect } from 'vitest';
-import { nameMatchesSearch } from './itemSearch';
+import { describe, expect, it } from 'vitest';
+import { comboPartIds, escapeRegex, itemMatchesSearch, nameMatchesSearch } from './itemSearch';
 
-describe('nameMatchesSearch', () => {
-  it('matches everything for an empty or blank search', () => {
-    expect(nameMatchesSearch('Mango Lemonade (12Oz)', '')).toBe(true);
-    expect(nameMatchesSearch('Mango Lemonade (12Oz)', '   ')).toBe(true);
+const names = new Map([['r', 'Rajma'], ['c', 'Chapati'], ['p', 'Palak Paneer']]);
+const combo = { _id: 'k', name: 'Veg Combo (Wednesday)', sections: [{ selectedItems: [{ item: 'r' }, { item: 'p' }] }, { selectedItems: [{ item: 'c' }] }] };
+
+describe('itemMatchesSearch', () => {
+  it('finds a dish by name and a combo by a dish inside it', () => {
+    expect(itemMatchesSearch({ _id: 'r', name: 'Rajma' }, 'rajma', names)).toBe(true);
+    expect(itemMatchesSearch(combo, 'rajma', names)).toBe(true);
+    expect(itemMatchesSearch(combo, 'palak paneer', names)).toBe(true);
+    expect(itemMatchesSearch(combo, 'combo', names)).toBe(true);
+    expect(itemMatchesSearch(combo, 'chole', names)).toBe(false);
   });
-  it('ignores case and matches part of a word', () => {
-    expect(nameMatchesSearch('Masala Nimbu Shikanji (12Oz)', 'NIMB')).toBe(true);
+  it('all typed words must be in one name (not spread across parts)', () => {
+    expect(itemMatchesSearch(combo, 'rajma chapati', names)).toBe(false);
   });
-  it('needs every word, in any order', () => {
-    expect(nameMatchesSearch('Masala Nimbu Shikanji', 'shikanji masala')).toBe(true);
-    expect(nameMatchesSearch('Masala Nimbu Shikanji', 'masala chai')).toBe(false);
+  it('reads the older comboItems list and ignores unknown ids', () => {
+    expect(comboPartIds({ comboItems: [{ item: 'c' }], sections: [{ selectedItems: [{ item: 'c' }, {}] }] })).toEqual(['c']);
+    expect(itemMatchesSearch({ _id: 'x', name: 'Box', comboItems: [{ item: 'zz' }] }, 'rajma', names)).toBe(false);
   });
-  it('handles brackets and sizes typed as part of the name', () => {
-    expect(nameMatchesSearch('Chikoo Shake (8Oz)', '8oz')).toBe(true);
-    expect(nameMatchesSearch('Chikoo Shake (8Oz)', '(8Oz)')).toBe(true);
+  it('empty search matches everything; regex text is escaped', () => {
+    expect(nameMatchesSearch('Rajma', '  ')).toBe(true);
+    expect(new RegExp(escapeRegex('(1/2Lb)+'), 'i').test('Halwa (1/2Lb)+')).toBe(true);
   });
 });

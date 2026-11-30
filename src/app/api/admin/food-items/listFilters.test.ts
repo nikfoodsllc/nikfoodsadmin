@@ -81,3 +81,15 @@ describe('foodItemListFilters', () => {
     });
   });
 });
+
+import { comboContainsFilter } from './listFilters';
+describe('comboContainsFilter', () => {
+  it('matches combos by a dish id stored as text or ObjectId; nothing for no ids', () => {
+    const id = '6ad9d2c085003f3dd1cb5e5b';
+    const f = comboContainsFilter([id, 'bad']);
+    expect(f).toHaveLength(2);
+    const inList = (f[0]['sections.selectedItems.item'] as { $in: unknown[] }).$in;
+    expect(inList.map(String)).toEqual([id, id]);
+    expect(comboContainsFilter(['bad'])).toEqual([]);
+  });
+});
