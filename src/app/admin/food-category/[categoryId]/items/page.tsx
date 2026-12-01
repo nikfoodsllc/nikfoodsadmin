@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
   Box,
@@ -17,7 +17,7 @@ import {
   DialogContent,
   DialogActions,
 } from '@mui/material';
-import { IconArrowLeft, IconCheck, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowLeft, IconCheck, IconEyeOff, IconPlus, IconTrash } from '@tabler/icons-react';
 import { FoodCategory, CategoryDayWiseItem } from '@/types/order';
 import { useAuth } from '@/contexts/AuthContext';
 import DayWiseItemSelector from '../../components/DayWiseItemSelector';
@@ -57,6 +57,16 @@ interface ItemGroup {
   items: AssignedItem[];
 }
 
+/** Today-on assignments plus locked rows, as text: equal text = nothing unsaved. */
+function menuSnapshot(days: CategoryDayWiseItem[], locked: string[]): string {
+  const today = pacificToday();
+  const kept = dayItemsToSave(days, today)
+    .filter((d) => d.items.length > 0)
+    .map((d) => [d.day, d.items] as const)
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  return JSON.stringify([kept, [...locked].sort()]);
+}
+
 function categoryHasParent(category: FoodCategory): boolean {
   const parent = category.parentCategoryId;
   if (parent === undefined || parent === null) return false;
@@ -92,6 +102,9 @@ export default function CategoryItemsPage() {
   const [bigDropConfirm, setBigDropConfirm] = useState<{ from: number; to: number } | null>(null);
   // a newer load makes any older, slower one stop writing to the page
   const loadSeq = useRef(0);
+  // what is saved (today on), to tell whether the screen has unsaved changes
+  const [savedSnapshot, setSavedSnapshot] = useState('');
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [error, setError] = useState('');
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
     open: false,
@@ -180,6 +193,7 @@ export default function CategoryItemsPage() {
 
           if (seq !== loadSeq.current) return;
           setDayWiseItems(transformedDayWiseItems);
+          setSavedSnapshot(menuSnapshot(transformedDayWiseItems, Array.isArray(foundCategory.dayWiseLockedItemIds) ? foundCategory.dayWiseLockedItemIds : []));
           // only today onward: Save never touches earlier days, so they must not count toward the 'remove most' warning
           setLoadedAssignmentCount(dayItemsToSave(transformedDayWiseItems, pacificToday()).reduce((n, d) => n + d.items.length, 0));
           setDataReady(true);
@@ -456,6 +470,7 @@ export default function CategoryItemsPage() {
         // Newly locked rows were also put on the later days that are already on: reload so the next save keeps them
         const lockResult = await lockResponse.json().catch(() => null);
         setLoadedAssignmentCount(mappings.length);
+        setSavedSnapshot(menuSnapshot(dayWiseItems, lockedItemIds));
         const lockedItemsAdded = Number(lockResult?.lockedItemsAdded) || 0;
         const lockedDaysAdded = Number(lockResult?.lockedDaysAdded) || 0;
         if (lockedItemsAdded > 0) {
@@ -481,6 +496,50 @@ export default function CategoryItemsPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const unsaved = useMemo(
+    () => category?.listingType === 'day-wise' && dataReady && menuSnapshot(dayWiseItems, lockedItemIds) !== savedSnapshot,
+    [category, dataReady, dayWiseItems, lockedItemIds, savedSnapshot]
+  );
+
+  /** Hides the category from customers (hidden = true) or makes it available again. The saved flag is isDraft. */
+  const setCategoryHidden = async (hidden: boolean): Promise<boolean> => {
+    if (!category || !token) return false;
+    setAvailabilityBusy(true);
+    try {
+      const response = await fetch('/api/admin/food-category', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ _id: categoryId, isDraft: hidden }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'Could not change availability');
+      }
+      setCategory((prev) => (prev ? { ...prev, isDraft: hidden } : prev));
+      return true;
+    } catch (err) {
+      showSnackbar(err instanceof Error ? err.message : 'Could not change availability', 'error');
+      return false;
+    } finally {
+      setAvailabilityBusy(false);
+    }
+  };
+
+  const handleMenuImported = async (hide: boolean, summary: { items: number; days: number }) => {
+    const what = `${summary.items} item${summary.items === 1 ? '' : 's'} on ${summary.days} day${summary.days === 1 ? '' : 's'}`;
+    if (hide) {
+      const ok = await setCategoryHidden(true);
+      if (!ok) return;
+      showSnackbar(`Imported ${what}. ${category?.name} is hidden from customers. Check it, then Save Changes.`);
+    } else {
+      showSnackbar(`Imported ${what}. Check it, then Save Changes.`);
+    }
+  };
+
+  const handleMakeAvailable = async () => {
+    if (await setCategoryHidden(false)) showSnackbar(`${category?.name} is available to customers again`);
   };
 
   // Handle back navigation
@@ -781,6 +840,28 @@ export default function CategoryItemsPage() {
         </Alert>
       )}
 
+      {isDayWise && category.isDraft && (
+        <Alert
+          severity="warning"
+          icon={<IconEyeOff size={20} />}
+          sx={{ marginBottom: 3, alignItems: 'center', '& .MuiAlert-message': { flex: 1, minWidth: 0 } }}
+          action={
+            <Button
+              variant="contained"
+              size="small"
+              onClick={handleMakeAvailable}
+              disabled={availabilityBusy || saving || unsaved}
+              sx={{ textTransform: 'none', whiteSpace: 'nowrap', bgcolor: '#2E7D32', '&:hover': { bgcolor: '#1B5E20' } }}
+            >
+              Make available
+            </Button>
+          }
+        >
+          <strong>{category.name} is hidden from customers.</strong>{' '}
+          {unsaved ? 'Check the menu and press Save Changes first.' : 'When the menu looks right, make it available.'}
+        </Alert>
+      )}
+
       {/* Main Content */}
       <Paper
         sx={{
@@ -802,6 +883,8 @@ export default function CategoryItemsPage() {
               categoryId={categoryId}
               categoryName={category.name}
               actions={saveButton}
+              categoryHidden={Boolean(category.isDraft)}
+              onMenuImported={handleMenuImported}
             />
           ) : (
             // Flat Category: Show items with add/remove functionality
