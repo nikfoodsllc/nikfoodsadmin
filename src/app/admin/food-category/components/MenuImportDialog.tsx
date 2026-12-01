@@ -31,6 +31,7 @@ import {
   applyMenuImport,
   dateForDay,
   matchLine,
+  pickerMatches,
   parseMenuText,
   type ImportMode,
   type MatchLevel,
@@ -115,7 +116,7 @@ export default function MenuImportDialog({ open, onClose, items, preferIds, days
           date,
           warning,
           rows: d.lines.map((typed) => {
-            const m = matchLine(typed, items, preferIds);
+            const m = matchLine(typed, items, preferIds, date ? new Date(`${date}T12:00:00Z`).getUTCDay() : d.weekday);
             return { typed, itemId: m.itemId, level: m.level, on: m.itemId !== null };
           }),
         };
@@ -257,6 +258,7 @@ export default function MenuImportDialog({ open, onClose, items, preferIds, days
                         options={sortedItems}
                         value={r.itemId ? byId.get(r.itemId) ?? null : null}
                         getOptionLabel={(o) => o.name}
+                        filterOptions={(opts, st) => opts.filter((o) => pickerMatches(o.name, st.inputValue)).slice(0, 80)}
                         isOptionEqualToValue={(a, b) => a._id === b._id}
                         onChange={(_, v) => setRow(di, ri, v ? { itemId: v._id, level: 'sure', on: true } : { itemId: null, level: 'none', on: false })}
                         renderInput={(params) => <TextField {...params} placeholder="Pick an item" inputProps={{ ...params.inputProps, 'aria-label': `Item for ${r.typed}` }} />}

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { applyMenuImport, dateForDay, matchLine, nameScore, parseHeading, parseMenuText } from './menuImport';
+import { applyMenuImport, pickerMatches, weekdayIn, dateForDay, matchLine, nameScore, parseHeading, parseMenuText } from './menuImport';
 
 const NAMES = [
   'Rajma', 'Langar Wali Daal', 'Methi Malai Matar Paneer', 'Punjabi Kathal (Jackfruit)', 'Saag wala Murgh', 'Butter Chicken',
   'Jeera Rice', 'Quinoa Rice', 'Chapati', 'Cabbage Matar', 'Methi Aloo', 'Raseele Aloo Ki Sabzi', 'Bhuna Masala Meat',
   'Veg Combo (Best Seller for Wednesday)', 'Non-Veg Combo (Our Bestseller for Friday)', 'Ragda Pattice', 'Mint Raita',
-  'Spl. Gulab Jamun (2Pcs.)', 'Spl. Milk Cake', 'Kale Chane Ka Salad (16Oz)', 'Chole Masala :: Fresh Ground  (100Gms)', 'Gajar Ka Halwa',
+  'Spl. Gulab Jamun (2Pcs.)', 'Veg Combo (Our Bestseller for Thursday)', 'Spl. Milk Cake', 'Kale Chane Ka Salad (16Oz)', 'Chole Masala :: Fresh Ground  (100Gms)', 'Gajar Ka Halwa',
 ];
 const ITEMS = NAMES.map((name, i) => ({ _id: `id${i}`, name }));
 const idOf = (name: string) => ITEMS.find((i) => i.name === name)!._id;
@@ -109,5 +109,24 @@ describe('applyMenuImport', () => {
     expect(r.find((d) => d.day === '2026-12-03')!.items).toEqual(['c', 'd']);
     expect(r.find((d) => d.day === '2026-12-04')!.items).toEqual(['e']);
     expect(r).toHaveLength(3);
+  });
+});
+
+describe('weekday hint and picker', () => {
+  it('a combo line under a day picks the combo named for that day', () => {
+    expect(matchLine('Veg combo', ITEMS, new Set(), 4).itemId).toBe(idOf('Veg Combo (Our Bestseller for Thursday)'));
+    expect(matchLine('Veg combo', ITEMS, new Set(), 3).itemId).toBe(idOf('Veg Combo (Best Seller for Wednesday)'));
+    expect(matchLine('veg combo wednesday', ITEMS, new Set(), 4).itemId).toBe(idOf('Veg Combo (Best Seller for Wednesday)'));
+    expect(matchLine('Rajma', ITEMS, new Set(), 4).itemId).toBe(idOf('Rajma'));
+  });
+  it('weekdayIn reads full day names only', () => {
+    expect(weekdayIn('Veg Combo (Our Bestseller for Thursday)')).toBe(4);
+    expect(weekdayIn('Saturday Special')).toBe(6);
+    expect(weekdayIn('Wedge salad')).toBeNull();
+  });
+  it('picker matches every word in any order', () => {
+    expect(pickerMatches('Veg Combo (Our Bestseller for Thursday)', 'veg combo thursday')).toBe(true);
+    expect(pickerMatches('Spl. Gulab Jamun (2Pcs.)', 'special jamun')).toBe(true);
+    expect(pickerMatches('Rajma', 'raj ma x')).toBe(false);
   });
 });
