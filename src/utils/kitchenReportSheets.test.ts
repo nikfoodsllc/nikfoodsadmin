@@ -30,7 +30,7 @@ describe('prep sheet (Kunal\'s layout)', () => {
   const rajma = () => sheet.rows.filter((r) => r.kind === 'data' && r.cells[0] === 'Rajma');
   it('two margin columns, Kunal\'s five columns first, then the dates', () => {
     expect(sheet.margin).toBe(2);
-    expect(sheet.rows[0].cells.slice(0, 5)).toEqual(['Item Name', 'Customer Name', 'Spice Level', 'Total Ordered Qty (oz)', 'Item total (lb) / ECO']);
+    expect(sheet.rows[0].cells.slice(0, 5)).toEqual(['Item Name', 'Customer Name', 'Spice Level', 'Qty', 'Totals (Lb)']);
     expect(sheet.rows[0].cells.slice(5, 7)).toEqual(['Kitchen date', 'Delivery date']);
     expect(sheet.rows[0].cells).not.toContain('Order date');
   });
@@ -173,7 +173,7 @@ describe('applyColumnChoice (the columns an admin picked)', () => {
     const [cut] = applyColumnChoice(sheets, { prep: ['customer', 'qty'] });
     expect(cut.columnKeys).toEqual(['item', 'spice', 'total', 'kitchenDate', 'deliveryDate', 'combo']);
     expect(cut.widths).toHaveLength(6);
-    expect(cut.rows[0].cells).toEqual(['Item Name', 'Spice Level', 'Item total (lb) / ECO', 'Kitchen date', 'Delivery date', 'With combo']);
+    expect(cut.rows[0].cells).toEqual(['Item Name', 'Spice Level', 'Totals (Lb)', 'Kitchen date', 'Delivery date', 'With combo']);
     const first = cut.rows[1];
     expect(first.cells).toHaveLength(6);
     expect(first.cells[2]).toEqual(prep.rows[1].cells[4]); // the item total moved from column 5 to column 3
