@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateBulkPaidBody, payTrend, driverLabel, filterPayRows, markKey, summarizePayRows, validatePaidBody } from './driverPayStatus';
+import { applyOverrides, validateOverrideBody, validateBulkPaidBody, payTrend, driverLabel, filterPayRows, markKey, summarizePayRows, validatePaidBody } from './driverPayStatus';
 
 const row = (date: string, driverName: string, deliveries: number, total: number) => ({ date, driverName, driverSerial: '001', plannedMinutes: 300, deliveries, paidMinutes: 330, total });
 const rows = [row('2026-11-24', 'Pawan', 28, 183.75), row('2026-11-24', 'Seattle', 31, 216.5), row('2026-11-20', 'Pawan', 33, 217.75), row('2026-11-20', '', 10, 100)];
@@ -57,5 +57,39 @@ describe('validateBulkPaidBody', () => {
     expect(validateBulkPaidBody({ paid: true, items: [] })).toBeNull();
     expect(validateBulkPaidBody({ paid: 'y', items: [{ date: '2026-11-24', driver: 'P' }] })).toBeNull();
     expect(validateBulkPaidBody({ paid: false, items: Array.from({ length: 201 }, () => ({ date: '2026-11-24', driver: 'P' })) })).toBeNull();
+  });
+});
+
+describe('day overrides', () => {
+  const rates = () => ({ hourlyRate: 19, perDelivery: 3 });
+  it('typed pay wins; time/deliveries alone recompute the pay; untouched rows unchanged', () => {
+    const r = applyOverrides(rows, [
+      { date: '2026-11-24', driver: 'Pawan', paidMinutes: 360, deliveries: 30 },
+      { date: '2026-11-20', driver: 'Pawan', pay: 250, by: 'Shrey' },
+    ], rates);
+    const p24 = r.find((x) => x.date === '2026-11-24' && x.driverName === 'Pawan')!;
+    expect(p24).toMatchObject({ paidMinutes: 360, deliveries: 30, total: 204 });
+    expect(p24.overridden).toMatchObject({ paidMinutes: 330, deliveries: 28, total: 183.75 });
+    const p20 = r.find((x) => x.date === '2026-11-20' && x.driverName === 'Pawan')!;
+    expect(p20).toMatchObject({ paidMinutes: 330, deliveries: 33, total: 250 });
+    expect(r.find((x) => x.driverName === 'Seattle')!.overridden).toBeUndefined();
+    expect(r).toHaveLength(rows.length);
+    expect(rows[0].total).toBe(183.75);
+  });
+  it('two routes of the same driver and day become one edited row', () => {
+    const two = [row('2026-11-24', 'Pawan', 10, 100), row('2026-11-24', 'Pawan', 5, 50)];
+    const r = applyOverrides(two, [{ date: '2026-11-24', driver: 'Pawan', deliveries: 20 }], rates);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ deliveries: 20, paidMinutes: 660, total: 269 });
+    expect(r[0].overridden).toMatchObject({ deliveries: 15, total: 150 });
+  });
+  it('validates', () => {
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', paidMinutes: 360, deliveries: 30, pay: 204.555, note: ' late start ' }))
+      .toEqual({ date: '2026-11-24', driver: 'Pawan', paidMinutes: 360, deliveries: 30, pay: 204.56, note: 'late start' });
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan' })).toEqual({ date: '2026-11-24', driver: 'Pawan' });
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', deliveries: 2.5 })).toBeNull();
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', pay: -1 })).toBeNull();
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', paidMinutes: 2000 })).toBeNull();
+    expect(validateOverrideBody({ date: 'bad', driver: 'Pawan' })).toBeNull();
   });
 });

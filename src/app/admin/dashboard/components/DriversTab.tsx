@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, Checkbox, Chip, ToggleButton, ToggleButtonGroup, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, TextField, Tooltip, Typography } from '@mui/material';
-import { IconCheck } from '@tabler/icons-react';
+import { Alert, Box, Button, Checkbox, Chip, IconButton, ToggleButton, ToggleButtonGroup, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, TextField, Tooltip, Typography } from '@mui/material';
+import { IconCheck, IconPencil } from '@tabler/icons-react';
 import { count, EmptyNote, money2, rangeText, Section, SimpleTable } from './ui';
 import DriverRatesDialog from './DriverRatesDialog';
+import DriverDayEditDialog, { type EditTarget } from './DriverDayEditDialog';
 import { LineChart, MUTED, SERIES } from './charts';
 import { DRIVER_PAY, formatMinutes, shortDay, type DriverRates } from '@/utils/businessDashboard';
 import { pacificToday } from '@/utils/abandonedCheckouts';
@@ -25,7 +26,7 @@ interface DriversAnswer {
   shortened?: boolean;
   paidMarks?: PaidMark[];
   rates?: { current: DriverRates; inRange: DriverRates[]; upcoming: DriverRates[] };
-  routes?: Array<{ date: string; driverName: string; driverSerial: string; plannedMinutes: number; deliveries: number; paidMinutes: number; total: number; hourlyRate: number; perDelivery: number }>;
+  routes?: Array<{ date: string; driverName: string; driverSerial: string; plannedMinutes: number; deliveries: number; paidMinutes: number; total: number; hourlyRate: number; perDelivery: number; overridden?: EditTarget['overridden'] }>;
 }
 
 function DriverCard({ d, highlight, onPick, picked }: { d: PaySummary; highlight?: boolean; onPick?: () => void; picked?: boolean }) {
@@ -71,6 +72,7 @@ export default function DriversTab({ token }: { token: string }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [editing, setEditing] = useState<EditTarget | null>(null);
   const [saveError, setSaveError] = useState('');
   const [data, setData] = useState<DriversAnswer | null>(null);
   const [loading, setLoading] = useState(true);
@@ -219,6 +221,7 @@ export default function DriversTab({ token }: { token: string }) {
       }
     >
       <DriverRatesDialog token={token} open={ratesOpen} onClose={() => setRatesOpen(false)} onSaved={() => setReload((n) => n + 1)} />
+      <DriverDayEditDialog token={token} target={editing} onClose={() => setEditing(null)} onSaved={() => setReload((n) => n + 1)} />
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mb: 2 }}>
         <TextField size="small" type="date" label="From" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: { xs: 'calc(50% - 4px)', sm: 160 } }} />
         <TextField size="small" type="date" label="To" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: { xs: 'calc(50% - 4px)', sm: 160 } }} />
@@ -349,9 +352,26 @@ export default function DriversTab({ token }: { token: string }) {
                 <Box component="span" sx={{ display: 'block', fontSize: 11, color: 'text.secondary', whiteSpace: 'normal' }}>planned {formatMinutes(r.plannedMinutes)}</Box>
               </Box>,
               count(r.deliveries),
-              <Box key="p" sx={{ lineHeight: 1.3 }}>
+              <Box key="p" sx={{ lineHeight: 1.3, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5 }}>
+                <Box>
+                {r.overridden && (
+                  <Tooltip
+                    title={`Edited${r.overridden.by ? ` by ${r.overridden.by}` : ''}. From OptimoRoute: ${formatMinutes(r.overridden.paidMinutes)}, ${r.overridden.deliveries} deliveries, ${money2(r.overridden.total)}${r.overridden.note ? `. Note: ${r.overridden.note}` : ''}`}
+                  >
+                    <Box component="span" sx={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#7C3AED', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Edited</Box>
+                  </Tooltip>
+                )}
                 <strong>{money2(r.total)}</strong>
                 <Box component="span" sx={{ display: 'block', fontSize: 11, color: 'text.secondary' }}>{money2(r.deliveries > 0 ? r.total / r.deliveries : 0)}/stop</Box>
+                </Box>
+                <IconButton
+                  size="small"
+                  aria-label={`Edit ${driverLabel(r)} ${shortDay(r.date)}`}
+                  onClick={() => setEditing({ date: r.date, driver: driverLabel(r), paidMinutes: r.paidMinutes, deliveries: r.deliveries, total: r.total, hourlyRate: r.hourlyRate, perDelivery: r.perDelivery, overridden: r.overridden })}
+                  sx={{ color: 'text.secondary', p: 0.5 }}
+                >
+                  <IconPencil size={15} />
+                </IconButton>
               </Box>,
               (() => {
                 const driver = driverLabel(r);
