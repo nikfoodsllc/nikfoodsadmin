@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminHeader } from '@/lib/livesiteForward';
 import { loadDriverRates } from '@/lib/server/driverRates';
-import { loadPaidMarks } from '@/lib/server/driverPayStatus';
+import { loadOverrides, loadPaidMarks } from '@/lib/server/driverPayStatus';
+import { applyOverrides } from '@/utils/driverPayStatus';
 import { pacificToday } from '@/utils/abandonedCheckouts';
 import { driverSummaries, ratesOn, routePay, validateDashboardRange, type DayRange, type DriverRoute } from '@/utils/businessDashboard';
 
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ data: { available: false, error: body?.error || 'Could not read the routes from OptimoRoute.' } });
     }
     const routes = (body.data?.routes ?? []).filter((r) => r.deliveries > 0);
-    const [history, paidMarks] = await Promise.all([loadDriverRates(), loadPaidMarks(from, range.to).catch(() => [])]);
+    const [history, paidMarks, overrides] = await Promise.all([loadDriverRates(), loadPaidMarks(from, range.to).catch(() => []), loadOverrides(from, range.to).catch(() => [])]);
     const today = pacificToday();
     // rate changes that apply to a day inside this period (the first one may start before it)
     const ratesInRange = history.filter((r, i) => r.from <= range.to && (history[i + 1]?.from ?? '9999-12-31') > from);
@@ -51,11 +52,14 @@ export async function GET(request: NextRequest) {
         paidMarks,
         ...driverSummaries(routes, history),
         rates: { current: ratesOn(today, history), inRange: ratesInRange, upcoming: history.filter((r) => r.from > today) },
-        routes: routes
-          .map((r) => {
+        routes: applyOverrides(
+          routes.map((r) => {
             const rates = ratesOn(r.date, history); // each day at the rates in effect on that day
             return { ...r, hourlyRate: rates.hourlyRate, perDelivery: rates.perDelivery, ...routePay(r.plannedMinutes, r.deliveries, rates) };
-          })
+          }),
+          overrides, // an admin's correction of a driver's day replaces the planned numbers
+          (date) => ratesOn(date, history),
+        )
           .sort((a, b) => b.date.localeCompare(a.date) || a.driverName.localeCompare(b.driverName)),
       },
     });

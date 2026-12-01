@@ -174,3 +174,87 @@ export function validateBulkPaidBody(raw: unknown): { items: Array<{ date: strin
   }
   return { items, paid: b.paid };
 }
+
+/** An admin's correction of one driver's day: any of paid time (minutes), deliveries and pay; a missing one keeps the planned value. */
+export interface DayOverride {
+  date: string;
+  driver: string;
+  paidMinutes?: number;
+  deliveries?: number;
+  pay?: number;
+  note?: string;
+  by?: string;
+  at?: string;
+}
+
+export interface OverriddenRow extends PayRow {
+  overridden?: { paidMinutes: number; deliveries: number; total: number; by?: string; at?: string; note?: string };
+}
+
+const round2o = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The route rows with the overrides applied. A driver's day with an override becomes ONE row (if that driver had several routes
+ * that day they are added up first); pay = the typed pay, else the (edited) time and deliveries at that day's rates.
+ */
+export function applyOverrides<T extends PayRow>(rows: T[], overrides: DayOverride[], ratesFor: (date: string) => { hourlyRate: number; perDelivery: number }): Array<T & OverriddenRow> {
+  const byKey = new Map(overrides.map((o) => [markKey(o.date, o.driver), o]));
+  const out: Array<T & OverriddenRow> = [];
+  const merged = new Map<string, T & OverriddenRow>();
+  for (const r of rows) {
+    const key = markKey(r.date, driverLabel(r));
+    const o = byKey.get(key);
+    if (!o) {
+      out.push(r);
+      continue;
+    }
+    const prev = merged.get(key);
+    if (prev) {
+      prev.plannedMinutes += r.plannedMinutes;
+      prev.paidMinutes += r.paidMinutes;
+      prev.deliveries += r.deliveries;
+      prev.total = round2o(prev.total + r.total);
+    } else {
+      const copy = { ...r };
+      merged.set(key, copy);
+      out.push(copy);
+    }
+  }
+  for (const [key, row] of merged) {
+    const o = byKey.get(key)!;
+    const original = { paidMinutes: row.paidMinutes, deliveries: row.deliveries, total: row.total };
+    const rates = ratesFor(row.date);
+    row.paidMinutes = o.paidMinutes ?? row.paidMinutes;
+    row.deliveries = o.deliveries ?? row.deliveries;
+    row.total = o.pay ?? round2o((row.paidMinutes / 60) * rates.hourlyRate + row.deliveries * rates.perDelivery);
+    row.overridden = { ...original, by: o.by, at: o.at, note: o.note };
+  }
+  return out;
+}
+
+/** body of an override request; clear = every value missing/null. null when invalid */
+export function validateOverrideBody(raw: unknown): { date: string; driver: string; paidMinutes?: number; deliveries?: number; pay?: number; note?: string } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const b = raw as Record<string, unknown>;
+  const base = validatePaidBody({ date: b.date, driver: b.driver, paid: true });
+  if (!base) return null;
+  const num = (v: unknown, max: number, integer: boolean): number | undefined | false => {
+    if (v === undefined || v === null || v === '') return undefined;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) return false;
+    if (integer && !Number.isInteger(v)) return false;
+    return integer ? v : Math.round(v * 100) / 100;
+  };
+  const paidMinutes = num(b.paidMinutes, 24 * 60, true);
+  const deliveries = num(b.deliveries, 500, true);
+  const pay = num(b.pay, 5000, false);
+  if (paidMinutes === false || deliveries === false || pay === false) return null;
+  const note = typeof b.note === 'string' ? b.note.trim().slice(0, 200) : undefined;
+  return {
+    date: base.date,
+    driver: base.driver,
+    ...(paidMinutes !== undefined ? { paidMinutes } : {}),
+    ...(deliveries !== undefined ? { deliveries } : {}),
+    ...(pay !== undefined ? { pay } : {}),
+    ...(note ? { note } : {}),
+  };
+}
