@@ -84,8 +84,8 @@ export default function DriversTab({ token, range }: { token: string; range: { f
 
   const current = rates?.current ?? data?.rates?.current;
   const rule = current
-    ? `Pay = planned route time + ${DRIVER_PAY.bufferMinutes} min, rounded up to ${DRIVER_PAY.roundToMinutes} min, × ${money2(current.hourlyRate)}/hour, + ${money2(current.perDelivery)} per delivery`
-    : `Pay = planned route time + ${DRIVER_PAY.bufferMinutes} min, rounded up to ${DRIVER_PAY.roundToMinutes} min, × hourly rate, + an amount per delivery`;
+    ? `Pay = planned route time rounded up to ${DRIVER_PAY.roundToMinutes} min, + ${DRIVER_PAY.bufferMinutes} mins × ${money2(current.hourlyRate)}/hour, + ${money2(current.perDelivery)} per delivery`
+    : `Pay = planned route time rounded up to ${DRIVER_PAY.roundToMinutes} min, + ${DRIVER_PAY.bufferMinutes} mins × hourly rate, + an amount per delivery`;
   const next = (rates?.upcoming ?? data?.rates?.upcoming)?.[0];
   // the period has days at more than one rate: say so, each day uses its own
   const mixed = (data?.rates?.inRange.length ?? 0) > 1;
