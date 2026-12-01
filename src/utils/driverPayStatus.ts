@@ -166,3 +166,22 @@ export function payTrend(rows: PayRow[], range: { from: string; to: string }): P
       }),
   };
 }
+
+/** body of a bulk mark request: { items: [{ date, driver }], paid }; at most 200 days, duplicates dropped. null when invalid */
+export function validateBulkPaidBody(raw: unknown): { items: Array<{ date: string; driver: string }>; paid: boolean } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const b = raw as { items?: unknown; paid?: unknown };
+  if (typeof b.paid !== 'boolean' || !Array.isArray(b.items) || b.items.length === 0 || b.items.length > 200) return null;
+  const seen = new Set<string>();
+  const items: Array<{ date: string; driver: string }> = [];
+  for (const it of b.items) {
+    const one = validatePaidBody({ ...(it as object), paid: b.paid });
+    if (!one) return null;
+    const key = markKey(one.date, one.driver);
+    if (!seen.has(key)) {
+      seen.add(key);
+      items.push({ date: one.date, driver: one.driver });
+    }
+  }
+  return { items, paid: b.paid };
+}
