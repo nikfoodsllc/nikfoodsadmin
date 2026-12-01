@@ -75,6 +75,52 @@ export function platformCounts(list: Array<Pick<AppCustomer, 'phones'>>): Record
   return out;
 }
 
+/**
+ * The customer as seen through one app: only the phones of that app, and the notification permission those phones give (allowed if
+ * any of them is, else said No if any did, else not turned on: the server's rule). Null when the customer does not use that app.
+ */
+export function forPlatform(c: AppCustomer, platform: PlatformFilter): AppCustomer | null {
+  if (platform === 'all') return c;
+  const phones = c.phones.filter((p) => phonePlatform(p) === platform);
+  if (!phones.length) return null;
+  const permission: AppPermission = phones.some((p) => p.permission === 'allowed') ? 'allowed' : phones.some((p) => p.permission === 'denied') ? 'denied' : 'notAsked';
+  return { ...c, phones, permission };
+}
+
+/** The tiles at the top for the chosen app (the same counting as the server's, which only gives the all-apps numbers). */
+export function countsFor(list: AppCustomer[], platform: PlatformFilter): AppCounts {
+  const mine = list.map((c) => forPlatform(c, platform)).filter((c): c is AppCustomer => c !== null);
+  const allowed = mine.filter((c) => c.permission === 'allowed');
+  return {
+    customers: mine.length,
+    allowed: allowed.length,
+    denied: mine.filter((c) => c.permission === 'denied').length,
+    notAsked: mine.filter((c) => c.permission === 'notAsked').length,
+    phones: mine.reduce((n, c) => n + c.phones.length, 0),
+    orders: allowed.filter((c) => c.orders).length,
+    menu: allowed.filter((c) => c.menuSwitch).length,
+    reminders: allowed.filter((c) => c.reminders).length,
+    allOff: allowed.filter((c) => !c.orders && !c.menuSwitch && !c.reminders).length,
+  };
+}
+
+/** How many customers use only the iPhone app, only the Android app, and both (so the iPhone + Android numbers add up). */
+export function platformSplit(list: Array<Pick<AppCustomer, 'phones'>>): { iosOnly: number; androidOnly: number; both: number } {
+  const out = { iosOnly: 0, androidOnly: 0, both: 0 };
+  for (const c of list) {
+    const ps = platformsOf(c);
+    if (ps.length === 2) out.both += 1;
+    else if (ps[0] === 'android') out.androidOnly += 1;
+    else if (ps[0] === 'ios') out.iosOnly += 1;
+  }
+  return out;
+}
+
+/** "84 iPhone · 1 Android · 1 both": the three add up to everyone using the app. */
+export function splitText(split: { iosOnly: number; androidOnly: number; both: number }): string {
+  return [`${split.iosOnly} iPhone`, `${split.androidOnly} Android`, ...(split.both ? [`${split.both} both`] : [])].join(' · ');
+}
+
 /** Will a menu alert reach this customer? Only the app's own menu switch decides (the menu alerts email list is not needed). */
 export const getsMenuAlerts = (c: AppCustomer): boolean => c.menuSwitch;
 
@@ -89,8 +135,9 @@ const digits = (text: string) => text.replace(/\D/g, '');
 export function filterAppCustomers(list: AppCustomer[], search: string, filter: AppFilter, platform: PlatformFilter = 'all'): AppCustomer[] {
   const q = search.trim().toLowerCase();
   const qDigits = digits(q);
-  return list.filter((c) => {
-    if (platform !== 'all' && !platformsOf(c).includes(platform)) return false;
+  // with one app chosen, each customer is seen through that app's phones only (its permission included)
+  const seen = platform === 'all' ? list : list.map((c) => forPlatform(c, platform)).filter((c): c is AppCustomer => c !== null);
+  return seen.filter((c) => {
     // the switch filters only mean something for customers who allowed notifications on the phone
     if (filter === 'allowed' && c.permission !== 'allowed') return false;
     if (filter === 'denied' && c.permission !== 'denied') return false;

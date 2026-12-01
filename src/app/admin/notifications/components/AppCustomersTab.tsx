@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, Paper, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { IconRefresh, IconSearch } from '@tabler/icons-react';
 import AppActivitySection from './AppActivitySection';
-import { APP_FILTERS, filterAppCustomers, menuStatus, PERMISSION_LABEL, PLATFORM_FILTERS, PLATFORM_LABEL, phoneText, platformCounts, platformsOf, seenText, type AppCounts, type AppCustomer, type AppFilter, type PlatformFilter } from '@/utils/appCustomers';
+import { APP_FILTERS, countsFor, filterAppCustomers, menuStatus, PERMISSION_LABEL, PLATFORM_LABEL, phoneText, platformCounts, platformSplit, platformsOf, seenText, splitText, type AppCounts, type AppCustomer, type AppFilter, type PlatformFilter } from '@/utils/appCustomers';
 
 type Call = (path: string) => Promise<{ ok: boolean; status: number; json: { data?: unknown; error?: string } }>;
 
@@ -61,6 +61,10 @@ export default function AppCustomersTab({ call }: { call: Call }) {
 
   const shown = useMemo(() => (data ? filterAppCustomers(data.customers, search, filter, platform) : []), [data, search, filter, platform]);
   const byPlatform = useMemo(() => platformCounts(data?.customers ?? []), [data]);
+  const split = useMemo(() => platformSplit(data?.customers ?? []), [data]);
+  // every number on the page follows the iPhone / Android switch (the server only counts all apps together)
+  const counts: AppCounts | undefined = useMemo(() => (data ? (platform === 'all' ? data.counts : countsFor(data.customers, platform)) : undefined), [data, platform]);
+  const appName = platform === 'all' ? 'the app' : `the ${PLATFORM_LABEL[platform]} app`;
 
   if (loading && !data) {
     return (
@@ -70,13 +74,21 @@ export default function AppCustomersTab({ call }: { call: Call }) {
     );
   }
 
-  const counts = data?.counts;
   return (
     <Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {/* iPhone vs Android: one switch for the whole page (tiles, activity, charts and the list) */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap', mb: 1.5 }}>
+        <ToggleButtonGroup size="small" exclusive value={platform} onChange={(_, v: PlatformFilter | null) => v && setPlatform(v)} aria-label="Which app">
+          <ToggleButton value="all" sx={{ textTransform: 'none', fontWeight: 700, px: 1.75 }}>All apps ({data?.customers.length ?? 0})</ToggleButton>
+          <ToggleButton value="ios" sx={{ textTransform: 'none', fontWeight: 700, px: 1.75 }}>iPhone ({byPlatform.ios})</ToggleButton>
+          <ToggleButton value="android" sx={{ textTransform: 'none', fontWeight: 700, px: 1.75, '&.Mui-selected': { bgcolor: '#E8F5E9', color: '#1B5E20' } }}>Android ({byPlatform.android})</ToggleButton>
+        </ToggleButtonGroup>
+        {split.both > 0 && <Typography sx={{ fontSize: 12, color: '#6B7280' }}>{split.both} customer{split.both === 1 ? ' uses' : 's use'} both, so they count in each</Typography>}
+      </Box>
       {counts && (
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 1.25, mb: 2 }}>
-          <Tile value={counts.customers} label="Using the app" hint={`${byPlatform.ios} iPhone · ${byPlatform.android} Android`} />
+          <Tile value={counts.customers} label={platform === 'all' ? 'Using the app' : `Using the ${PLATFORM_LABEL[platform]} app`} hint={platform === 'all' ? splitText(split) : `${counts.phones} phone${counts.phones === 1 ? '' : 's'}`} />
           <Tile value={counts.allowed} label="Notifications allowed" />
           <Tile value={counts.denied} label="Said No" hint="off in the phone's Settings" />
           <Tile value={counts.notAsked} label="Not turned on" />
@@ -86,7 +98,7 @@ export default function AppCustomersTab({ call }: { call: Call }) {
           <Tile value={counts.allOff} label="Everything off" hint="all three switched off" />
         </Box>
       )}
-      <AppActivitySection call={call} />
+      <AppActivitySection call={call} platform={platform} />
       <Typography sx={{ color: '#6B7280', fontSize: 13, mb: 1.5 }}>
         Everyone here has signed in on the app. Older app versions do not report a No, so a customer on one of them only shows once they allow notifications; everyone appears after they update the app.
       </Typography>
@@ -104,18 +116,13 @@ export default function AppCustomersTab({ call }: { call: Call }) {
           <IconRefresh size={20} />
         </Button>
       </Box>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 1 }} role="group" aria-label="Which app">
-        {PLATFORM_FILTERS.map((f) => (
-          <Chip key={f.key} label={f.key === 'all' ? f.label : `${f.label} (${byPlatform[f.key]})`} onClick={() => setPlatform(f.key)} color={platform === f.key ? 'primary' : 'default'} variant={platform === f.key ? 'filled' : 'outlined'} sx={{ fontWeight: 700 }} />
-        ))}
-      </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 1.5 }}>
         {APP_FILTERS.map((f) => (
           <Chip key={f.key} label={f.label} onClick={() => setFilter(f.key)} color={filter === f.key ? 'warning' : 'default'} variant={filter === f.key ? 'filled' : 'outlined'} sx={{ fontWeight: 600 }} />
         ))}
       </Box>
       <Typography sx={{ fontSize: 13, color: '#374151', fontWeight: 600, mb: 1 }}>
-        {shown.length === (data?.customers.length ?? 0) ? `${shown.length} customer${shown.length === 1 ? '' : 's'}` : `${shown.length} of ${data?.customers.length ?? 0} customers`}
+        {shown.length === (counts?.customers ?? 0) ? `${shown.length} customer${shown.length === 1 ? '' : 's'} on ${appName}` : `${shown.length} of ${counts?.customers ?? 0} customers on ${appName}`}
       </Typography>
 
       {shown.length === 0 && <Typography sx={{ color: '#9CA3AF', fontSize: 14, py: 3, textAlign: 'center' }}>{data?.customers.length ? 'No customer matches.' : 'Nobody has the app with notifications allowed yet.'}</Typography>}
