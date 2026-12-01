@@ -1,10 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Box, Button, Chip, ToggleButton, ToggleButtonGroup, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, TextField, Tooltip, Typography } from '@mui/material';
+import { IconCheck } from '@tabler/icons-react';
 import { count, EmptyNote, money2, rangeText, Section, SimpleTable } from './ui';
 import DriverRatesDialog from './DriverRatesDialog';
-import { DRIVER_PAY, formatMinutes, shortDay, type DriverRates, type DriverSummary } from '@/utils/businessDashboard';
+import { BarChart, LineChart, MUTED, SERIES } from './charts';
+import { DRIVER_PAY, formatMinutes, shortDay, type DriverRates } from '@/utils/businessDashboard';
+import { pacificToday } from '@/utils/abandonedCheckouts';
+import { addDays } from '@/utils/lockedMenu';
+import { driverLabel, filterPayRows, markKey, payTrend, summarizePayRows, type PaidMark, type PayFilters, type PayMetric, type PaySummary } from '@/utils/driverPayStatus';
+
+const METRICS: Array<{ id: PayMetric; label: string; format: (v: number) => string }> = [
+  { id: 'costPerDelivery', label: 'Cost per delivery', format: (v) => money2(v) },
+  { id: 'payPerDay', label: 'Pay per day', format: (v) => money2(v) },
+  { id: 'deliveriesPerDay', label: 'Deliveries per day', format: (v) => String(Math.round(v * 10) / 10) },
+];
 
 interface DriversAnswer {
   available: boolean;
@@ -12,15 +23,18 @@ interface DriversAnswer {
   from?: string;
   to?: string;
   shortened?: boolean;
-  drivers?: DriverSummary[];
-  all?: DriverSummary;
+  paidMarks?: PaidMark[];
   rates?: { current: DriverRates; inRange: DriverRates[]; upcoming: DriverRates[] };
   routes?: Array<{ date: string; driverName: string; driverSerial: string; plannedMinutes: number; deliveries: number; paidMinutes: number; total: number; hourlyRate: number; perDelivery: number }>;
 }
 
-function DriverCard({ d, highlight }: { d: DriverSummary; highlight?: boolean }) {
+function DriverCard({ d, highlight, onPick, picked }: { d: PaySummary; highlight?: boolean; onPick?: () => void; picked?: boolean }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, minWidth: 0, bgcolor: highlight ? '#faf9f6' : undefined }}>
+    <Paper
+      variant="outlined"
+      onClick={onPick}
+      sx={{ p: 2, borderRadius: 2, minWidth: 0, bgcolor: highlight ? '#faf9f6' : undefined, cursor: onPick ? 'pointer' : undefined, borderColor: picked ? 'primary.main' : undefined }}
+    >
       <Typography sx={{ fontWeight: 700 }}>{d.driver}</Typography>
       <Typography variant="caption" sx={{ color: 'text.secondary' }}>
         {count(d.days)} {highlight ? 'driver days' : d.days === 1 ? 'day' : 'days'} · {d.deliveriesPerDay} deliveries a day
@@ -38,11 +52,24 @@ function DriverCard({ d, highlight }: { d: DriverSummary; highlight?: boolean })
       <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
         Total {money2(d.pay)} for {count(d.deliveries)} deliveries
       </Typography>
+      <Typography variant="caption" sx={{ display: 'block', mt: 0.25, fontWeight: 600, color: d.unpaid > 0 ? '#B45309' : '#15803D' }}>
+        {d.unpaid > 0 ? `Unpaid ${money2(d.unpaid)} · ${count(d.unpaidDays)} ${d.unpaidDays === 1 ? 'day' : 'days'}` : 'All paid'}
+      </Typography>
     </Paper>
   );
 }
 
-export default function DriversTab({ token, range }: { token: string; range: { from: string; to: string } }) {
+const DEFAULT_DAYS = 28;
+
+export default function DriversTab({ token }: { token: string }) {
+  // its own period: the last 4 weeks unless changed here
+  const today = pacificToday();
+  const [range, setRange] = useState({ from: addDays(today, -(DEFAULT_DAYS - 1)), to: today });
+  const [draft, setDraft] = useState(range);
+  const [filters, setFilters] = useState<PayFilters>({ driver: '', date: '', status: 'all' });
+  const [paid, setPaid] = useState<Map<string, PaidMark>>(new Map());
+  const [saving, setSaving] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState('');
   const [data, setData] = useState<DriversAnswer | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +86,7 @@ export default function DriversTab({ token, range }: { token: string; range: { f
         const body = await r.json();
         if (!r.ok) throw new Error(body.error || 'Could not load the routes');
         setData(body.data);
+        setPaid(new Map(((body.data?.paidMarks ?? []) as PaidMark[]).map((m) => [markKey(m.date, m.driver), m])));
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Could not load the routes');
@@ -81,6 +109,46 @@ export default function DriversTab({ token, range }: { token: string; range: { f
       .catch(() => undefined);
     return () => controller.abort();
   }, [token, reload]);
+
+  const allRows = useMemo(() => data?.routes ?? [], [data]);
+  const paidSet = useMemo(() => new Set(paid.keys()), [paid]);
+  const rows = useMemo(() => filterPayRows(allRows, filters, paidSet), [allRows, filters, paidSet]);
+  const summary = useMemo(() => summarizePayRows(rows, paidSet), [rows, paidSet]);
+  const driverNames = useMemo(() => [...new Set(allRows.map(driverLabel))].sort(), [allRows]);
+  const days = useMemo(() => [...new Set(allRows.map((r) => r.date))].sort().reverse(), [allRows]);
+  const [metric, setMetric] = useState<PayMetric>('costPerDelivery');
+  const metricDef = METRICS.find((m) => m.id === metric)!;
+  const trend = useMemo(() => payTrend(rows, data?.from && data?.to ? { from: data.from, to: data.to } : range), [rows, data, range]);
+  // a driver keeps the same color whatever the filters (color follows the driver, not the rank)
+  const colorOf = (name: string) => SERIES[Math.max(0, driverNames.indexOf(name)) % SERIES.length];
+  const filtered = filters.driver !== '' || filters.date !== '' || filters.status !== 'all';
+  const rangeError = !draft.from || !draft.to ? 'Pick both dates' : draft.from > draft.to ? 'From must be on or before To' : '';
+
+  const togglePaid = async (date: string, driver: string) => {
+    const key = markKey(date, driver);
+    const nowPaid = !paid.has(key);
+    setSaving(key);
+    setSaveError('');
+    try {
+      const res = await fetch('/api/admin/business-dashboard/driver-paid', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ date, driver, paid: nowPaid }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Could not save');
+      setPaid((prev) => {
+        const next = new Map(prev);
+        if (nowPaid) next.set(key, body.data?.mark ?? { date, driver });
+        else next.delete(key);
+        return next;
+      });
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setSaving(null);
+    }
+  };
 
   const current = rates?.current ?? data?.rates?.current;
   const rule = current
@@ -110,6 +178,46 @@ export default function DriversTab({ token, range }: { token: string; range: { f
       }
     >
       <DriverRatesDialog token={token} open={ratesOpen} onClose={() => setRatesOpen(false)} onSaved={() => setReload((n) => n + 1)} />
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mb: 2 }}>
+        <TextField size="small" type="date" label="From" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: { xs: 'calc(50% - 4px)', sm: 160 } }} />
+        <TextField size="small" type="date" label="To" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: { xs: 'calc(50% - 4px)', sm: 160 } }} />
+        <Button variant="outlined" disabled={!!rangeError || (draft.from === range.from && draft.to === range.to)} onClick={() => { setRange(draft); setFilters((f) => ({ ...f, date: '' })); }} sx={{ height: 40 }}>
+          Show
+        </Button>
+        <Button size="small" onClick={() => { const r = { from: addDays(today, -(DEFAULT_DAYS - 1)), to: today }; setDraft(r); setRange(r); }} sx={{ height: 40, textTransform: 'none' }}>
+          Last 4 weeks
+        </Button>
+        <Box sx={{ flexBasis: '100%', height: 0 }} />
+        <FormControl size="small" sx={{ minWidth: 150, flex: { xs: '1 1 45%', sm: '0 0 auto' } }}>
+          <InputLabel id="dp-driver">Driver</InputLabel>
+          <Select labelId="dp-driver" label="Driver" value={filters.driver} onChange={(e) => setFilters((f) => ({ ...f, driver: String(e.target.value) }))}>
+            <MenuItem value="">All drivers</MenuItem>
+            {driverNames.map((n) => <MenuItem key={n} value={n}>{n}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 150, flex: { xs: '1 1 45%', sm: '0 0 auto' } }}>
+          <InputLabel id="dp-day">Date</InputLabel>
+          <Select labelId="dp-day" label="Date" value={filters.date} onChange={(e) => setFilters((f) => ({ ...f, date: String(e.target.value) }))}>
+            <MenuItem value="">All dates</MenuItem>
+            {days.map((d) => <MenuItem key={d} value={d}>{shortDay(d)}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 130, flex: { xs: '1 1 45%', sm: '0 0 auto' } }}>
+          <InputLabel id="dp-status">Status</InputLabel>
+          <Select labelId="dp-status" label="Status" value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value as PayFilters['status'] }))}>
+            <MenuItem value="all">Paid and unpaid</MenuItem>
+            <MenuItem value="unpaid">Unpaid</MenuItem>
+            <MenuItem value="paid">Paid</MenuItem>
+          </Select>
+        </FormControl>
+        {filtered && (
+          <Button size="small" onClick={() => setFilters({ driver: '', date: '', status: 'all' })} sx={{ height: 40, textTransform: 'none' }}>
+            Clear filters
+          </Button>
+        )}
+        {rangeError && <Typography variant="body2" color="error" sx={{ width: '100%' }}>{rangeError}</Typography>}
+      </Box>
+      {saveError && <Alert severity="error" onClose={() => setSaveError('')} sx={{ mb: 2 }}>{saveError}</Alert>}
       {mixed && data?.rates && (
         <Alert severity="info" sx={{ mb: 2 }}>
           The rates changed during this period, so each day is paid at the rates of that day:{' '}
@@ -132,14 +240,55 @@ export default function DriversTab({ token, range }: { token: string; range: { f
             <Alert severity="info" sx={{ mb: 2 }}>Driver pay covers the latest 120 days of the period: {rangeText({ from: data.from, to: data.to })}.</Alert>
           )}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(auto-fill, minmax(240px, 1fr))' }, gap: 2, mb: 3 }}>
-            {(data.drivers ?? []).map((d) => <DriverCard key={d.driver} d={d} />)}
-            {data.all && (data.drivers ?? []).length > 1 && <DriverCard d={data.all} highlight />}
+            {summary.drivers.map((d) => (
+              <DriverCard key={d.driver} d={d} picked={filters.driver === d.driver} onPick={() => setFilters((f) => ({ ...f, driver: f.driver === d.driver ? '' : d.driver }))} />
+            ))}
+            {summary.drivers.length > 1 && <DriverCard d={summary.all} highlight />}
           </Box>
+          {rows.length > 0 && (
+            <Box sx={{ mb: 3 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 1.5 }}>
+                <Typography sx={{ fontWeight: 600, fontSize: 14 }}>Averages</Typography>
+                <ToggleButtonGroup size="small" exclusive value={metric} onChange={(_, v) => v && setMetric(v)} sx={{ flexWrap: 'wrap' }}>
+                  {METRICS.map((m) => (
+                    <ToggleButton key={m.id} value={m.id} sx={{ textTransform: 'none', py: 0.25, px: 1.25 }}>{m.label}</ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+              </Box>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(0, 3fr)' }, gap: 3 }}>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{metricDef.label}, each driver</Typography>
+                  <BarChart
+                    points={[...summary.drivers, ...(summary.drivers.length > 1 ? [summary.all] : [])].map((d) => ({ label: d.driver === 'All drivers' ? 'All' : d.driver, detail: d.driver }))}
+                    values={[...summary.drivers, ...(summary.drivers.length > 1 ? [summary.all] : [])].map((d) => d[metric])}
+                    name={metricDef.label}
+                    format={metricDef.format}
+                    extra={(i) => {
+                      const d = [...summary.drivers, summary.all][i];
+                      return d ? <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{count(d.days)} {d.days === 1 ? 'day' : 'days'} · {count(d.deliveries)} deliveries</Typography> : null;
+                    }}
+                  />
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{metricDef.label}, {trend.byWeek ? 'week by week (Sat–Fri)' : 'day by day'}</Typography>
+                  <LineChart
+                    points={trend.points}
+                    format={metricDef.format}
+                    series={[
+                      ...trend.drivers.map((name) => ({ name, color: colorOf(name), values: trend.values(metric, name) })),
+                      ...(trend.drivers.length > 1 ? [{ name: 'All drivers', color: MUTED, dashed: true, values: trend.values(metric, 'All drivers') }] : []),
+                    ]}
+                  />
+                </Box>
+              </Box>
+            </Box>
+          )}
           <Typography sx={{ fontWeight: 600, fontSize: 14, mb: 1 }}>Each route</Typography>
+          {rows.length === 0 && <EmptyNote>No routes match these filters.</EmptyNote>}
           <SimpleTable
-            head={['Day', 'Driver', 'Time', 'Stops', 'Pay']}
-            align={['left', 'left', 'right', 'right', 'right']}
-            rows={(data.routes ?? []).slice(0, showAll ? undefined : 10).map((r) => [
+            head={['Day', 'Driver', 'Time', 'Stops', 'Pay', 'Status']}
+            align={['left', 'left', 'right', 'right', 'right', 'right']}
+            rows={rows.slice(0, showAll || filtered ? undefined : 10).map((r) => [
               shortDay(r.date),
               <Box key="d" sx={{ whiteSpace: 'normal' }}>{r.driverName || `Driver ${r.driverSerial}`}</Box>,
               <Box key="t" sx={{ lineHeight: 1.3, minWidth: 54 }}>
@@ -151,11 +300,33 @@ export default function DriversTab({ token, range }: { token: string; range: { f
                 <strong>{money2(r.total)}</strong>
                 <Box component="span" sx={{ display: 'block', fontSize: 11, color: 'text.secondary' }}>{money2(r.deliveries > 0 ? r.total / r.deliveries : 0)}/stop</Box>
               </Box>,
+              (() => {
+                const driver = driverLabel(r);
+                const key = markKey(r.date, driver);
+                const mark = paid.get(key);
+                const chip = (
+                  <Chip
+                    key="s"
+                    size="small"
+                    icon={mark ? <IconCheck size={14} /> : undefined}
+                    label={mark ? 'Paid' : 'Unpaid'}
+                    onClick={() => togglePaid(r.date, driver)}
+                    disabled={saving === key}
+                    aria-label={`${driver} ${shortDay(r.date)}: ${mark ? 'paid, mark unpaid' : 'unpaid, mark paid'}`}
+                    sx={{ fontWeight: 600, bgcolor: mark ? '#DCFCE7' : '#FEF3C7', color: mark ? '#166534' : '#92400E', '& .MuiChip-icon': { color: 'inherit' } }}
+                  />
+                );
+                return mark?.paidAt ? (
+                  <Tooltip key="s" title={`Marked paid ${new Date(mark.paidAt).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${mark.paidBy ? ` by ${mark.paidBy}` : ''}`}>
+                    {chip}
+                  </Tooltip>
+                ) : chip;
+              })(),
             ])}
           />
-          {(data.routes ?? []).length > 10 && (
+          {!filtered && rows.length > 10 && (
             <Button size="small" onClick={() => setShowAll((v) => !v)} sx={{ mt: 1 }}>
-              {showAll ? 'Show the latest 10' : `Show all ${(data.routes ?? []).length} routes`}
+              {showAll ? 'Show the latest 10' : `Show all ${rows.length} routes`}
             </Button>
           )}
           <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>

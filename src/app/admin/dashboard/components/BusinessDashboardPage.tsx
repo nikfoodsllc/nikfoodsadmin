@@ -198,7 +198,7 @@ export default function BusinessDashboardPage() {
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="h5" sx={{ fontWeight: 700 }}>Dashboard</Typography>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            {range ? `${rangeText(range)} · ${grouping === 'day' ? 'daily' : grouping === 'week' ? 'weekly (Sat–Fri)' : 'monthly'}` : 'Pick the dates'}
+            {tab === 'drivers' ? 'Driver pay, by route' : range ? `${rangeText(range)} · ${grouping === 'day' ? 'daily' : grouping === 'week' ? 'weekly (Sat–Fri)' : 'monthly'}` : 'Pick the dates'}
           </Typography>
         </Box>
         <Tooltip title="Reload">
@@ -210,8 +210,8 @@ export default function BusinessDashboardPage() {
         </Tooltip>
       </Box>
 
-      {/* period: one scrolling row of chips on a phone */}
-      <Box sx={{ display: 'flex', gap: 1, overflowX: 'auto', pb: 1, mx: { xs: -2, sm: 0 }, px: { xs: 2, sm: 0 }, '&::-webkit-scrollbar': { display: 'none' } }}>
+      {/* period: one scrolling row of chips on a phone (Drivers has its own period) */}
+      <Box sx={{ display: tab === 'drivers' ? 'none' : 'flex', gap: 1, overflowX: 'auto', pb: 1, mx: { xs: -2, sm: 0 }, px: { xs: 2, sm: 0 }, '&::-webkit-scrollbar': { display: 'none' } }}>
         {PRESETS.map((p) => (
           <Chip
             key={p.id}
@@ -223,7 +223,7 @@ export default function BusinessDashboardPage() {
           />
         ))}
       </Box>
-      {preset === 'custom' && (
+      {preset === 'custom' && tab !== 'drivers' && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mt: 1 }}>
           <TextField size="small" type="date" label="From" value={customDraft.from} onChange={(e) => setCustomDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: 165 }} />
           <TextField size="small" type="date" label="To" value={customDraft.to} onChange={(e) => setCustomDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: 165 }} />
@@ -245,7 +245,9 @@ export default function BusinessDashboardPage() {
         )}
       </Box>
 
-      {!range ? (
+      {tab === 'drivers' && token ? (
+        <DriversTab token={token} />
+      ) : !range ? (
         <Alert severity="info">Pick a start and an end date, then press Show.</Alert>
       ) : !token ? (
         <Skeleton variant="rounded" height={360} />
@@ -265,9 +267,7 @@ export default function BusinessDashboardPage() {
         )
       ) : tab === 'visitors' ? (
         <VisitorsTab token={token} range={range} grouping={grouping} />
-      ) : (
-        <DriversTab token={token} range={range} />
-      )}
+      ) : null}
     </Box>
   );
 }

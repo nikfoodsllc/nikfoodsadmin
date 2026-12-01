@@ -160,14 +160,30 @@ export function TooltipRow({ color, name, value, strong }: { color?: string; nam
 export interface LineSeries {
   name: string;
   color: string;
-  values: number[];
+  /** null = no value for that point (the line breaks there) */
+  values: Array<number | null>;
   dashed?: boolean;
+}
+
+/** runs of indexes that have a value (a missing value breaks the line) */
+function segments(values: Array<number | null>): number[][] {
+  const out: number[][] = [];
+  let run: number[] = [];
+  values.forEach((v, i) => {
+    if (typeof v === 'number') run.push(i);
+    else if (run.length) {
+      out.push(run);
+      run = [];
+    }
+  });
+  if (run.length) out.push(run);
+  return out;
 }
 
 /** Lines over the weeks or months, one y axis */
 export function LineChart({ points, series, format, height = 220 }: { points: ChartPoint[]; series: LineSeries[]; format: (v: number) => string; height?: number }) {
   const ticks = useMemo(() => {
-    const all = series.flatMap((s) => s.values);
+    const all = series.flatMap((s) => s.values).filter((v): v is number => typeof v === 'number');
     return niceTicks(Math.min(0, ...all), Math.max(1, ...all));
   }, [series]);
   return (
@@ -179,21 +195,25 @@ export function LineChart({ points, series, format, height = 220 }: { points: Ch
         format={format}
         height={height}
         // a series shorter than the others (a shorter compared period) simply ends: no row past its last point
-        tooltip={(i) => series.filter((s) => s.values[i] !== undefined).map((s) => <TooltipRow key={s.name} color={s.color} name={s.name} value={format(s.values[i])} />)}
+        tooltip={(i) => series.filter((s) => typeof s.values[i] === 'number').map((s) => <TooltipRow key={s.name} color={s.color} name={s.name} value={format(s.values[i] as number)} />)}
       >
         {({ x, y }) =>
           series.map((s) => (
             <g key={s.name}>
-              <polyline
-                points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')}
-                fill="none"
-                stroke={s.color}
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                strokeDasharray={s.dashed ? '5 4' : undefined}
-              />
-              {s.values.length <= 26 && s.values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={3} fill={s.color} stroke="#fff" strokeWidth={1.5} />)}
+              {segments(s.values).map((seg) => (
+                <polyline
+                  key={seg[0]}
+                  points={seg.map((i) => `${x(i)},${y(s.values[i] as number)}`).join(' ')}
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  strokeDasharray={s.dashed ? '5 4' : undefined}
+                />
+              ))}
+              {s.values.length <= 26 &&
+                s.values.map((v, i) => (typeof v === 'number' ? <circle key={i} cx={x(i)} cy={y(v)} r={3} fill={s.color} stroke="#fff" strokeWidth={1.5} /> : null))}
             </g>
           ))
         }
