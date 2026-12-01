@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateBulkPaidBody, payTrend, driverLabel, filterPayRows, markKey, summarizePayRows, validatePaidBody } from './driverPayStatus';
+import { driverPeriodRange, applyOverrides, validateOverrideBody, validateBulkPaidBody, payTrend, driverLabel, filterPayRows, markKey, summarizePayRows, validatePaidBody } from './driverPayStatus';
 
 const row = (date: string, driverName: string, deliveries: number, total: number) => ({ date, driverName, driverSerial: '001', plannedMinutes: 300, deliveries, paidMinutes: 330, total });
 const rows = [row('2026-11-24', 'Pawan', 28, 183.75), row('2026-11-24', 'Seattle', 31, 216.5), row('2026-11-20', 'Pawan', 33, 217.75), row('2026-11-20', '', 10, 100)];
@@ -34,22 +34,18 @@ describe('driver pay status', () => {
 });
 
 describe('payTrend', () => {
-  it('weekly points (Sat-Fri) for 4 weeks, gaps where a driver did not drive', () => {
-    const t = payTrend(rows, { from: '2026-11-03', to: '2026-11-30' });
-    expect(t.byWeek).toBe(true);
-    expect(t.points.map((p) => p.key)).toEqual(['2026-10-31', '2026-11-07', '2026-11-14', '2026-11-21', '2026-11-28']);
+  it('one point per day with routes, gaps where a driver did not drive', () => {
+    const t = payTrend(rows);
+    expect(t.points.map((p) => p.key)).toEqual(['2026-11-20', '2026-11-24']);
+    expect(t.points[1].detail).toBe('Tue, Nov 24');
     expect(t.drivers).toEqual(['Driver 001', 'Pawan', 'Seattle']);
-    // Nov 20 is in the week of Nov 14, Nov 24 in the week of Nov 21
-    expect(t.values('payPerDay', 'Pawan')).toEqual([null, null, 217.75, 183.75, null]);
-    expect(t.values('costPerDelivery', 'Seattle')).toEqual([null, null, null, 6.98, null]);
-    expect(t.values('deliveriesPerDay', 'All drivers')).toEqual([null, null, 21.5, 29.5, null]);
-    expect(t.values('payPerDay', 'Nobody')).toEqual([null, null, null, null, null]);
-  });
-  it('daily points for 14 days or less', () => {
-    const t = payTrend(rows, { from: '2026-11-20', to: '2026-11-24' });
-    expect(t.byWeek).toBe(false);
-    expect(t.points).toHaveLength(5);
-    expect(t.values('payPerDay', 'All drivers')).toEqual([158.88, null, null, null, 200.13]);
+    expect(t.values('payPerDay', 'Pawan')).toEqual([217.75, 183.75]);
+    expect(t.values('payPerDay', 'Seattle')).toEqual([null, 216.5]);
+    expect(t.values('costPerDelivery', 'Seattle')).toEqual([null, 6.98]);
+    expect(t.values('payPerDay', 'All drivers')).toEqual([158.88, 200.13]);
+    expect(t.values('deliveriesPerDay', 'All drivers')).toEqual([21.5, 29.5]);
+    expect(t.values('payPerDay', 'Nobody')).toEqual([null, null]);
+    expect(payTrend([]).points).toEqual([]);
   });
 });
 
@@ -61,5 +57,49 @@ describe('validateBulkPaidBody', () => {
     expect(validateBulkPaidBody({ paid: true, items: [] })).toBeNull();
     expect(validateBulkPaidBody({ paid: 'y', items: [{ date: '2026-11-24', driver: 'P' }] })).toBeNull();
     expect(validateBulkPaidBody({ paid: false, items: Array.from({ length: 201 }, () => ({ date: '2026-11-24', driver: 'P' })) })).toBeNull();
+  });
+});
+
+describe('day overrides', () => {
+  const rates = () => ({ hourlyRate: 19, perDelivery: 3 });
+  it('typed pay wins; time/deliveries alone recompute the pay; untouched rows unchanged', () => {
+    const r = applyOverrides(rows, [
+      { date: '2026-11-24', driver: 'Pawan', paidMinutes: 360, deliveries: 30 },
+      { date: '2026-11-20', driver: 'Pawan', pay: 250, by: 'Shrey' },
+    ], rates);
+    const p24 = r.find((x) => x.date === '2026-11-24' && x.driverName === 'Pawan')!;
+    expect(p24).toMatchObject({ paidMinutes: 360, deliveries: 30, total: 204 });
+    expect(p24.overridden).toMatchObject({ paidMinutes: 330, deliveries: 28, total: 183.75 });
+    const p20 = r.find((x) => x.date === '2026-11-20' && x.driverName === 'Pawan')!;
+    expect(p20).toMatchObject({ paidMinutes: 330, deliveries: 33, total: 250 });
+    expect(r.find((x) => x.driverName === 'Seattle')!.overridden).toBeUndefined();
+    expect(r).toHaveLength(rows.length);
+    expect(rows[0].total).toBe(183.75);
+  });
+  it('two routes of the same driver and day become one edited row', () => {
+    const two = [row('2026-11-24', 'Pawan', 10, 100), row('2026-11-24', 'Pawan', 5, 50)];
+    const r = applyOverrides(two, [{ date: '2026-11-24', driver: 'Pawan', deliveries: 20 }], rates);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ deliveries: 20, paidMinutes: 660, total: 269 });
+    expect(r[0].overridden).toMatchObject({ deliveries: 15, total: 150 });
+  });
+  it('validates', () => {
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', paidMinutes: 360, deliveries: 30, pay: 204.555, note: ' late start ' }))
+      .toEqual({ date: '2026-11-24', driver: 'Pawan', paidMinutes: 360, deliveries: 30, pay: 204.56, note: 'late start' });
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan' })).toEqual({ date: '2026-11-24', driver: 'Pawan' });
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', deliveries: 2.5 })).toBeNull();
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', pay: -1 })).toBeNull();
+    expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', paidMinutes: 2000 })).toBeNull();
+    expect(validateOverrideBody({ date: 'bad', driver: 'Pawan' })).toBeNull();
+  });
+});
+
+describe('driverPeriodRange (weeks run Monday to Sunday)', () => {
+  it('this week, last week, last 4 weeks', () => {
+    expect(driverPeriodRange('thisWeek', '2026-11-30')).toEqual({ from: '2026-11-30', to: '2026-12-06' }); // Monday
+    expect(driverPeriodRange('thisWeek', '2026-12-06')).toEqual({ from: '2026-11-30', to: '2026-12-06' }); // Sunday
+    expect(driverPeriodRange('thisWeek', '2026-12-02')).toEqual({ from: '2026-11-30', to: '2026-12-06' });
+    expect(driverPeriodRange('lastWeek', '2026-12-02')).toEqual({ from: '2026-11-23', to: '2026-11-29' });
+    expect(driverPeriodRange('last4Weeks', '2026-12-02')).toEqual({ from: '2026-11-09', to: '2026-12-06' });
   });
 });

@@ -109,60 +109,49 @@ export function validatePaidBody(raw: unknown): { date: string; driver: string; 
 export type PayMetric = 'costPerDelivery' | 'payPerDay' | 'deliveriesPerDay';
 
 export interface PayTrend {
-  /** one point per kitchen week (Sat-Fri), or per day for a period of 14 days or less */
+  /** one point per day that had routes, oldest first */
   points: Array<{ key: string; label: string; detail: string }>;
-  byWeek: boolean;
   drivers: string[];
-  /** value per driver ('All drivers' included) and point; null = that driver did not drive then */
+  /** value per driver ('All drivers' included) and day; null = that driver did not drive that day */
   values: (metric: PayMetric, driver: string) => Array<number | null>;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const short = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
-function shift(day: string, n: number): string {
-  const t = new Date(`${day}T12:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + n);
-  return t.toISOString().slice(0, 10);
-}
-const weekStart = (day: string) => shift(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 1) % 7));
 
-/** Averages over time for the charts: cost per delivery, pay per day and deliveries per day, per driver and for all drivers. */
-export function payTrend(rows: PayRow[], range: { from: string; to: string }): PayTrend {
-  const spanDays = Math.round((Date.parse(`${range.to}T12:00:00Z`) - Date.parse(`${range.from}T12:00:00Z`)) / 86_400_000) + 1;
-  const byWeek = spanDays > 14;
-  const points: PayTrend['points'] = [];
-  for (let d = byWeek ? weekStart(range.from) : range.from; d <= range.to; d = shift(d, byWeek ? 7 : 1)) {
-    points.push({ key: d, label: short(d), detail: byWeek ? `Week of ${short(d)} – ${short(shift(d, 6))}` : short(d) });
-  }
-  const index = new Map(points.map((p, i) => [p.key, i]));
-  type Acc = { pay: number; deliveries: number; days: Set<string> };
+/** Day-by-day averages for the chart: cost per delivery, pay per day and deliveries per day, per driver and for all drivers. */
+export function payTrend(rows: PayRow[]): PayTrend {
+  const days = [...new Set(rows.map((r) => r.date))].sort();
+  const points = days.map((d) => ({ key: d, label: short(d), detail: `${WEEKDAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]}, ${short(d)}` }));
+  const index = new Map(days.map((d, i) => [d, i]));
+  type Acc = { pay: number; deliveries: number; drivers: Set<string> };
   const acc = new Map<string, Acc[]>();
   const bucket = (driver: string, i: number): Acc => {
-    if (!acc.has(driver)) acc.set(driver, points.map(() => ({ pay: 0, deliveries: 0, days: new Set<string>() })));
+    if (!acc.has(driver)) acc.set(driver, points.map(() => ({ pay: 0, deliveries: 0, drivers: new Set<string>() })));
     return acc.get(driver)![i];
   };
   for (const r of rows) {
-    const i = index.get(byWeek ? weekStart(r.date) : r.date);
-    if (i === undefined) continue;
+    const i = index.get(r.date)!;
     const d = driverLabel(r);
-    for (const [name, dayKey] of [[d, r.date], ['All drivers', markKey(r.date, d)]] as Array<[string, string]>) {
+    for (const name of [d, 'All drivers']) {
       const b = bucket(name, i);
       b.pay += r.total;
       b.deliveries += r.deliveries;
-      b.days.add(dayKey);
+      b.drivers.add(d);
     }
   }
   const drivers = [...acc.keys()].filter((k) => k !== 'All drivers').sort();
   return {
     points,
-    byWeek,
     drivers,
     values: (metric, driver) =>
-      (acc.get(driver) ?? points.map(() => ({ pay: 0, deliveries: 0, days: new Set<string>() }))).map((b) => {
-        if (b.days.size === 0) return null;
+      (acc.get(driver) ?? points.map(() => ({ pay: 0, deliveries: 0, drivers: new Set<string>() }))).map((b) => {
+        if (b.drivers.size === 0) return null;
         if (metric === 'costPerDelivery') return b.deliveries ? round2(b.pay / b.deliveries) : null;
-        if (metric === 'payPerDay') return round2(b.pay / b.days.size);
-        return Math.round((b.deliveries / b.days.size) * 10) / 10;
+        // per driver day: for 'All drivers' the average over the drivers who drove that day
+        if (metric === 'payPerDay') return round2(b.pay / b.drivers.size);
+        return Math.round((b.deliveries / b.drivers.size) * 10) / 10;
       }),
   };
 }
@@ -184,4 +173,105 @@ export function validateBulkPaidBody(raw: unknown): { items: Array<{ date: strin
     }
   }
   return { items, paid: b.paid };
+}
+
+/** An admin's correction of one driver's day: any of paid time (minutes), deliveries and pay; a missing one keeps the planned value. */
+export interface DayOverride {
+  date: string;
+  driver: string;
+  paidMinutes?: number;
+  deliveries?: number;
+  pay?: number;
+  note?: string;
+  by?: string;
+  at?: string;
+}
+
+export interface OverriddenRow extends PayRow {
+  overridden?: { paidMinutes: number; deliveries: number; total: number; by?: string; at?: string; note?: string };
+}
+
+const round2o = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The route rows with the overrides applied. A driver's day with an override becomes ONE row (if that driver had several routes
+ * that day they are added up first); pay = the typed pay, else the (edited) time and deliveries at that day's rates.
+ */
+export function applyOverrides<T extends PayRow>(rows: T[], overrides: DayOverride[], ratesFor: (date: string) => { hourlyRate: number; perDelivery: number }): Array<T & OverriddenRow> {
+  const byKey = new Map(overrides.map((o) => [markKey(o.date, o.driver), o]));
+  const out: Array<T & OverriddenRow> = [];
+  const merged = new Map<string, T & OverriddenRow>();
+  for (const r of rows) {
+    const key = markKey(r.date, driverLabel(r));
+    const o = byKey.get(key);
+    if (!o) {
+      out.push(r);
+      continue;
+    }
+    const prev = merged.get(key);
+    if (prev) {
+      prev.plannedMinutes += r.plannedMinutes;
+      prev.paidMinutes += r.paidMinutes;
+      prev.deliveries += r.deliveries;
+      prev.total = round2o(prev.total + r.total);
+    } else {
+      const copy = { ...r };
+      merged.set(key, copy);
+      out.push(copy);
+    }
+  }
+  for (const [key, row] of merged) {
+    const o = byKey.get(key)!;
+    const original = { paidMinutes: row.paidMinutes, deliveries: row.deliveries, total: row.total };
+    const rates = ratesFor(row.date);
+    row.paidMinutes = o.paidMinutes ?? row.paidMinutes;
+    row.deliveries = o.deliveries ?? row.deliveries;
+    row.total = o.pay ?? round2o((row.paidMinutes / 60) * rates.hourlyRate + row.deliveries * rates.perDelivery);
+    row.overridden = { ...original, by: o.by, at: o.at, note: o.note };
+  }
+  return out;
+}
+
+/** body of an override request; clear = every value missing/null. null when invalid */
+export function validateOverrideBody(raw: unknown): { date: string; driver: string; paidMinutes?: number; deliveries?: number; pay?: number; note?: string } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const b = raw as Record<string, unknown>;
+  const base = validatePaidBody({ date: b.date, driver: b.driver, paid: true });
+  if (!base) return null;
+  const num = (v: unknown, max: number, integer: boolean): number | undefined | false => {
+    if (v === undefined || v === null || v === '') return undefined;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) return false;
+    if (integer && !Number.isInteger(v)) return false;
+    return integer ? v : Math.round(v * 100) / 100;
+  };
+  const paidMinutes = num(b.paidMinutes, 24 * 60, true);
+  const deliveries = num(b.deliveries, 500, true);
+  const pay = num(b.pay, 5000, false);
+  if (paidMinutes === false || deliveries === false || pay === false) return null;
+  const note = typeof b.note === 'string' ? b.note.trim().slice(0, 200) : undefined;
+  return {
+    date: base.date,
+    driver: base.driver,
+    ...(paidMinutes !== undefined ? { paidMinutes } : {}),
+    ...(deliveries !== undefined ? { deliveries } : {}),
+    ...(pay !== undefined ? { pay } : {}),
+    ...(note ? { note } : {}),
+  };
+}
+
+export type DriverPeriod = 'thisWeek' | 'lastWeek' | 'last4Weeks';
+
+/** Driver weeks run Monday to Sunday. This week = this Monday..Sunday; last week = the one before; last 4 weeks = this week and the 3 before. */
+export function driverPeriodRange(period: DriverPeriod, today: string): { from: string; to: string } {
+  const t = new Date(`${today}T12:00:00Z`);
+  const monday = new Date(t);
+  monday.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7));
+  const day = (base: Date, add: number) => {
+    const d = new Date(base);
+    d.setUTCDate(d.getUTCDate() + add);
+    return d.toISOString().slice(0, 10);
+  };
+  if (period === 'lastWeek') return { from: day(monday, -7), to: day(monday, -1) };
+  if (period === 'last4Weeks') return { from: day(monday, -21), to: day(monday, 6) };
+  return { from: day(monday, 0), to: day(monday, 6) };
 }
