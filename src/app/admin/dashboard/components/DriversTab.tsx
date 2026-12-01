@@ -9,8 +9,7 @@ import DriverDayEditDialog, { type EditTarget } from './DriverDayEditDialog';
 import { LineChart, MUTED, SERIES } from './charts';
 import { DRIVER_PAY, formatMinutes, shortDay, type DriverRates } from '@/utils/businessDashboard';
 import { pacificToday } from '@/utils/abandonedCheckouts';
-import { addDays } from '@/utils/lockedMenu';
-import { driverLabel, filterPayRows, markKey, payTrend, summarizePayRows, type PaidMark, type PayFilters, type PayMetric, type PaySummary } from '@/utils/driverPayStatus';
+import { driverPeriodRange, type DriverPeriod, driverLabel, filterPayRows, markKey, payTrend, summarizePayRows, type PaidMark, type PayFilters, type PayMetric, type PaySummary } from '@/utils/driverPayStatus';
 
 const METRICS: Array<{ id: PayMetric; label: string; format: (v: number) => string }> = [
   { id: 'costPerDelivery', label: 'Cost per delivery', format: (v) => money2(v) },
@@ -60,12 +59,17 @@ function DriverCard({ d, highlight, onPick, picked }: { d: PaySummary; highlight
   );
 }
 
-const DEFAULT_DAYS = 28;
+const PERIODS: Array<{ id: DriverPeriod; label: string }> = [
+  { id: 'thisWeek', label: 'This week' },
+  { id: 'lastWeek', label: 'Last week' },
+  { id: 'last4Weeks', label: 'Last 4 weeks' },
+];
 
 export default function DriversTab({ token }: { token: string }) {
-  // its own period: the last 4 weeks unless changed here
+  // its own period, in Monday-Sunday weeks: this week unless changed here
   const today = pacificToday();
-  const [range, setRange] = useState({ from: addDays(today, -(DEFAULT_DAYS - 1)), to: today });
+  const [period, setPeriod] = useState<DriverPeriod | 'custom'>('thisWeek');
+  const [range, setRange] = useState(() => driverPeriodRange('thisWeek', today));
   const [draft, setDraft] = useState(range);
   const [filters, setFilters] = useState<PayFilters>({ driver: '', date: '', status: 'all' });
   const [paid, setPaid] = useState<Map<string, PaidMark>>(new Map());
@@ -223,13 +227,29 @@ export default function DriversTab({ token }: { token: string }) {
       <DriverRatesDialog token={token} open={ratesOpen} onClose={() => setRatesOpen(false)} onSaved={() => setReload((n) => n + 1)} />
       <DriverDayEditDialog token={token} target={editing} onClose={() => setEditing(null)} onSaved={() => setReload((n) => n + 1)} />
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mb: 2 }}>
-        <TextField size="small" type="date" label="From" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: { xs: 'calc(50% - 4px)', sm: 160 } }} />
-        <TextField size="small" type="date" label="To" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: { xs: 'calc(50% - 4px)', sm: 160 } }} />
-        <Button variant="outlined" disabled={!!rangeError || (draft.from === range.from && draft.to === range.to)} onClick={() => { setRange(draft); setFilters((f) => ({ ...f, date: '' })); }} sx={{ height: 40 }}>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', width: '100%' }}>
+          {PERIODS.map((p) => (
+            <Chip
+              key={p.id}
+              label={p.label}
+              onClick={() => {
+                const r = driverPeriodRange(p.id, today);
+                setPeriod(p.id);
+                setDraft(r);
+                setRange(r);
+                setFilters((f) => ({ ...f, date: '' }));
+              }}
+              color={period === p.id ? 'primary' : 'default'}
+              variant={period === p.id ? 'filled' : 'outlined'}
+              sx={{ fontWeight: period === p.id ? 600 : 500 }}
+            />
+          ))}
+          <Typography variant="caption" sx={{ color: 'text.secondary', alignSelf: 'center' }}>Weeks run Monday to Sunday</Typography>
+        </Box>
+        <TextField size="small" type="date" label="From" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} sx={{ width: { xs: 'calc(50% - 4px)', sm: 160 } }} />
+        <TextField size="small" type="date" label="To" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} sx={{ width: { xs: 'calc(50% - 4px)', sm: 160 } }} />
+        <Button variant="outlined" disabled={!!rangeError || (draft.from === range.from && draft.to === range.to)} onClick={() => { setRange(draft); setPeriod('custom'); setFilters((f) => ({ ...f, date: '' })); }} sx={{ height: 40 }}>
           Show
-        </Button>
-        <Button size="small" onClick={() => { const r = { from: addDays(today, -(DEFAULT_DAYS - 1)), to: today }; setDraft(r); setRange(r); }} sx={{ height: 40, textTransform: 'none' }}>
-          Last 4 weeks
         </Button>
         <Box sx={{ flexBasis: '100%', height: 0 }} />
         <FormControl size="small" sx={{ minWidth: 150, flex: { xs: '1 1 45%', sm: '0 0 auto' } }}>

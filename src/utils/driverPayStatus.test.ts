@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOverrides, validateOverrideBody, validateBulkPaidBody, payTrend, driverLabel, filterPayRows, markKey, summarizePayRows, validatePaidBody } from './driverPayStatus';
+import { driverPeriodRange, applyOverrides, validateOverrideBody, validateBulkPaidBody, payTrend, driverLabel, filterPayRows, markKey, summarizePayRows, validatePaidBody } from './driverPayStatus';
 
 const row = (date: string, driverName: string, deliveries: number, total: number) => ({ date, driverName, driverSerial: '001', plannedMinutes: 300, deliveries, paidMinutes: 330, total });
 const rows = [row('2026-11-24', 'Pawan', 28, 183.75), row('2026-11-24', 'Seattle', 31, 216.5), row('2026-11-20', 'Pawan', 33, 217.75), row('2026-11-20', '', 10, 100)];
@@ -91,5 +91,15 @@ describe('day overrides', () => {
     expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', pay: -1 })).toBeNull();
     expect(validateOverrideBody({ date: '2026-11-24', driver: 'Pawan', paidMinutes: 2000 })).toBeNull();
     expect(validateOverrideBody({ date: 'bad', driver: 'Pawan' })).toBeNull();
+  });
+});
+
+describe('driverPeriodRange (weeks run Monday to Sunday)', () => {
+  it('this week, last week, last 4 weeks', () => {
+    expect(driverPeriodRange('thisWeek', '2026-11-30')).toEqual({ from: '2026-11-30', to: '2026-12-06' }); // Monday
+    expect(driverPeriodRange('thisWeek', '2026-12-06')).toEqual({ from: '2026-11-30', to: '2026-12-06' }); // Sunday
+    expect(driverPeriodRange('thisWeek', '2026-12-02')).toEqual({ from: '2026-11-30', to: '2026-12-06' });
+    expect(driverPeriodRange('lastWeek', '2026-12-02')).toEqual({ from: '2026-11-23', to: '2026-11-29' });
+    expect(driverPeriodRange('last4Weeks', '2026-12-02')).toEqual({ from: '2026-11-09', to: '2026-12-06' });
   });
 });

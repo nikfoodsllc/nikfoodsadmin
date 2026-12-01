@@ -258,3 +258,20 @@ export function validateOverrideBody(raw: unknown): { date: string; driver: stri
     ...(note ? { note } : {}),
   };
 }
+
+export type DriverPeriod = 'thisWeek' | 'lastWeek' | 'last4Weeks';
+
+/** Driver weeks run Monday to Sunday. This week = this Monday..Sunday; last week = the one before; last 4 weeks = this week and the 3 before. */
+export function driverPeriodRange(period: DriverPeriod, today: string): { from: string; to: string } {
+  const t = new Date(`${today}T12:00:00Z`);
+  const monday = new Date(t);
+  monday.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7));
+  const day = (base: Date, add: number) => {
+    const d = new Date(base);
+    d.setUTCDate(d.getUTCDate() + add);
+    return d.toISOString().slice(0, 10);
+  };
+  if (period === 'lastWeek') return { from: day(monday, -7), to: day(monday, -1) };
+  if (period === 'last4Weeks') return { from: day(monday, -21), to: day(monday, 6) };
+  return { from: day(monday, 0), to: day(monday, 6) };
+}
