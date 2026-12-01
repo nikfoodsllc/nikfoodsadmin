@@ -265,7 +265,9 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       {/* Logo Header */}
       <Box
         sx={{
-          padding: 3,
+          px: 2.5,
+          height: 64,
+          flexShrink: 0,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -275,8 +277,8 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         <Box
           sx={{
             position: 'relative',
-            width: 160,
-            height: 60,
+            width: 104,
+            height: 34,
             cursor: 'pointer',
           }}
           onClick={() => handleNavigation('/admin')}
@@ -477,7 +479,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       {/* Footer */}
       <Divider />
       {!isPacker && (
-        <Box sx={{ px: 2, pt: 1.5, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <Box sx={{ px: 2, py: 1.25, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           {arranging ? (
             <>
               <Button size="small" variant="contained" onClick={() => { setArranging(false); setSaveNote(''); }} sx={{ textTransform: 'none' }}>
@@ -495,23 +497,6 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
           )}
         </Box>
       )}
-      <Box sx={{ padding: 2 }}>
-        <Box
-          sx={{
-            padding: 2,
-            backgroundColor: '#FFF9F2',
-            borderRadius: 2,
-            border: '1px solid #FFE8CC',
-          }}
-        >
-          <Box sx={{ fontSize: '12px', color: '#666', textAlign: 'center' }}>
-            Nikfoods Admin
-          </Box>
-          <Box sx={{ fontSize: '11px', color: '#999', textAlign: 'center', marginTop: 0.5 }}>
-            v1.0.0
-          </Box>
-        </Box>
-      </Box>
     </Box>
   );
 
