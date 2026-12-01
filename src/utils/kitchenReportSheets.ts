@@ -58,11 +58,13 @@ const col = (key: string, label: string, defaultWidth: number): ColumnDef => ({ 
 
 /** The columns the admin can switch on and off for each sheet (the order here is the order in the file). */
 export const PREP_COLUMNS: ColumnDef[] = [
-  col('item', 'Item Name', 28),
-  col('customer', 'Customer Name', 22),
-  col('spice', 'Spice Level', 18),
-  col('qty', 'Total Ordered Qty (oz)', 22),
-  col('total', 'Item total (lb) / ECO', 20),
+  // widths (Kunal, 2026-12-01): short Qty and Totals columns so Item Name and Customer Name fit on one line (on a portrait PDF page:
+  // item ~206pt, customer ~133pt, spice ~106pt, qty ~39pt, totals ~72pt at the 12pt font)
+  col('item', 'Item Name', 37),
+  col('customer', 'Customer Name', 24),
+  col('spice', 'Spice Level', 19),
+  col('qty', 'Qty', 7),
+  col('total', 'Totals (Lb)', 13),
   col('kitchenDate', 'Kitchen date', 17),
   col('deliveryDate', 'Delivery date', 17),
   col('combo', 'With combo', 24),
@@ -90,7 +92,7 @@ export const SHEET_CHOICES: Array<{ key: SheetKey; title: string; serverTable: s
   { key: 'stickers', title: 'Stickers', serverTable: 'kitchen-report-stickers', columns: STICKER_COLUMNS },
 ];
 
-/** Kunal's columns first (Item Name, Customer Name, Spice Level, Total Ordered Qty, and the item total / ECO column), then the kitchen and delivery dates (the day the order was placed is not needed here). */
+/** Kunal's columns first (Item Name, Customer Name, Spice Level, Qty, and the Totals (Lb) column, which also marks ECO rows), then the kitchen and delivery dates (the day the order was placed is not needed here). */
 const PREP_HEADER = PREP_COLUMNS.map((c) => c.label);
 const PREP_WIDTHS = PREP_COLUMNS.map((c) => c.defaultWidth);
 

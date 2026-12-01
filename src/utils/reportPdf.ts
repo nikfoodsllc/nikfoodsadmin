@@ -33,10 +33,34 @@ export async function buildReportPdf(sheets: SheetModel[], title: string, option
     const scale = Math.min(usable / sheet.widths.reduce((a, b) => a + b, 0), 7);
     const widths = sheet.widths.map((w) => w * scale);
     const last = widths.length - 1;
+    const tables = sheetToPdfTables(sheet, { repeatHead: boxPerPage });
+    // Short number columns (Qty "12 oz", Totals "30.25 lb") never wrap: each gets at least the room its widest value (and its title)
+    // needs, taken from the wide text columns, which keep their proportions. Matters when many columns are switched on.
+    const SHORT = 13;
+    doc.setFontSize(PDF_FONT_SIZE);
+    doc.setFont('helvetica', 'bold');
+    const need = sheet.widths.map((w, i) => {
+      if (w > SHORT) return 0;
+      let max = 0;
+      for (const t of tables) for (const r of [...(t.head ? [t.head] : []), ...t.rows.map((x) => x.cells)]) {
+        const text = String(r[i] ?? '');
+        if (text && text.length <= 16) max = Math.max(max, doc.getTextWidth(text));
+      }
+      return max ? max + 10 : 0;
+    });
+    doc.setFont('helvetica', 'normal');
+    const extra = need.reduce((sum, n, i) => sum + Math.max(0, n - widths[i]), 0);
+    if (extra > 0) {
+      const wide = widths.reduce((sum, w, i) => sum + (sheet.widths[i] > SHORT ? w : 0), 0);
+      for (let i = 0; i < widths.length; i++) {
+        if (sheet.widths[i] <= SHORT) widths[i] = Math.max(widths[i], need[i]);
+        else if (wide > 0) widths[i] = widths[i] * Math.max(0.5, 1 - extra / wide);
+      }
+    }
     let y = margin.top;
 
     let previous: string | null = null;
-    for (const table of sheetToPdfTables(sheet, { repeatHead: boxPerPage })) {
+    for (const table of tables) {
       // one item per page: a box (or the band above it) starts a fresh page, a band stays with the box under it
       if (boxPerPage && previous !== null && table.kind !== 'plain' && !(table.kind === 'box' && previous === 'section')) {
         doc.addPage();
