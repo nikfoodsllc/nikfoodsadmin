@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, Chip, ToggleButton, ToggleButtonGroup, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, TextField, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, Chip, ToggleButton, ToggleButtonGroup, CircularProgress, FormControl, InputLabel, MenuItem, Paper, Select, TextField, Tooltip, Typography } from '@mui/material';
 import { IconCheck } from '@tabler/icons-react';
 import { count, EmptyNote, money2, rangeText, Section, SimpleTable } from './ui';
 import DriverRatesDialog from './DriverRatesDialog';
@@ -69,6 +69,8 @@ export default function DriversTab({ token }: { token: string }) {
   const [filters, setFilters] = useState<PayFilters>({ driver: '', date: '', status: 'all' });
   const [paid, setPaid] = useState<Map<string, PaidMark>>(new Map());
   const [saving, setSaving] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [data, setData] = useState<DriversAnswer | null>(null);
   const [loading, setLoading] = useState(true);
@@ -123,6 +125,45 @@ export default function DriversTab({ token }: { token: string }) {
   const colorOf = (name: string) => SERIES[Math.max(0, driverNames.indexOf(name)) % SERIES.length];
   const filtered = filters.driver !== '' || filters.date !== '' || filters.status !== 'all';
   const rangeError = !draft.from || !draft.to ? 'Pick both dates' : draft.from > draft.to ? 'From must be on or before To' : '';
+
+  // ticked driver days that are still on screen (a filter change drops the hidden ones)
+  const visibleRows = useMemo(() => rows.slice(0, showAll || filtered ? undefined : 10), [rows, showAll, filtered]);
+  const shownKeys = useMemo(() => visibleRows.map((r) => markKey(r.date, driverLabel(r))), [visibleRows]);
+  const picked = useMemo(() => shownKeys.filter((k) => selected.has(k)), [shownKeys, selected]);
+  const toggleSelect = (key: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const bulkMark = async (nowPaid: boolean) => {
+    if (picked.length === 0) return;
+    setBulkBusy(true);
+    setSaveError('');
+    try {
+      const items = picked.map((k) => ({ date: k.slice(0, 10), driver: k.slice(11) }));
+      const res = await fetch('/api/admin/business-dashboard/driver-paid', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ items, paid: nowPaid }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Could not save');
+      setPaid((prev) => {
+        const next = new Map(prev);
+        if (nowPaid) ((body.data?.marks ?? []) as PaidMark[]).forEach((m) => next.set(markKey(m.date, m.driver), m));
+        else picked.forEach((k) => next.delete(k));
+        return next;
+      });
+      setSelected(new Set());
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const togglePaid = async (date: string, driver: string) => {
     const key = markKey(date, driver);
@@ -286,11 +327,37 @@ export default function DriversTab({ token }: { token: string }) {
           )}
           <Typography sx={{ fontWeight: 600, fontSize: 14, mb: 1 }}>Each route</Typography>
           {rows.length === 0 && <EmptyNote>No routes match these filters.</EmptyNote>}
+          {rows.length > 0 && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+              <Button size="small" onClick={() => setSelected(picked.length === shownKeys.length ? new Set() : new Set(shownKeys))} sx={{ textTransform: 'none' }}>
+                {picked.length === shownKeys.length ? 'Clear selection' : `Select all shown (${shownKeys.length})`}
+              </Button>
+              {picked.length > 0 && (
+                <>
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>{picked.length} selected</Typography>
+                  <Button size="small" variant="contained" disabled={bulkBusy} onClick={() => bulkMark(true)} sx={{ textTransform: 'none', bgcolor: '#15803D', '&:hover': { bgcolor: '#166534' } }}>
+                    Mark paid
+                  </Button>
+                  <Button size="small" variant="outlined" disabled={bulkBusy} onClick={() => bulkMark(false)} sx={{ textTransform: 'none' }}>
+                    Mark unpaid
+                  </Button>
+                </>
+              )}
+            </Box>
+          )}
           <SimpleTable
-            head={['Day', 'Driver', 'Time', 'Stops', 'Pay', 'Status']}
-            align={['left', 'left', 'right', 'right', 'right', 'right']}
-            phoneHide={[2]}
-            rows={rows.slice(0, showAll || filtered ? undefined : 10).map((r) => [
+            head={['', 'Day', 'Driver', 'Time', 'Stops', 'Pay', 'Status']}
+            align={['left', 'left', 'left', 'right', 'right', 'right', 'right']}
+            phoneHide={[3]}
+            rows={visibleRows.map((r) => [
+              <Checkbox
+                key="c"
+                size="small"
+                checked={selected.has(markKey(r.date, driverLabel(r)))}
+                onChange={() => toggleSelect(markKey(r.date, driverLabel(r)))}
+                inputProps={{ 'aria-label': `Select ${driverLabel(r)} ${shortDay(r.date)}` }}
+                sx={{ p: 0.25, ml: -0.5 }}
+              />,
               shortDay(r.date),
               <Box key="d" sx={{ whiteSpace: 'normal' }}>{r.driverName || `Driver ${r.driverSerial}`}</Box>,
               <Box key="t" sx={{ lineHeight: 1.3, minWidth: 54 }}>

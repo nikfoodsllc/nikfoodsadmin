@@ -38,3 +38,15 @@ export async function setPaidMark(date: string, driver: string, paid: boolean, b
   await c.updateOne({ date, driver }, { $set: { paidAt, paidBy: by } }, { upsert: true });
   return { date, driver, paidAt: paidAt.toISOString(), paidBy: by };
 }
+
+/** Marks many driver days at once (Paid stores them, Unpaid removes them). */
+export async function setPaidMarks(items: Array<{ date: string; driver: string }>, paid: boolean, by: string): Promise<PaidMark[]> {
+  const c = await collection();
+  if (!paid) {
+    await c.deleteMany({ $or: items.map((i) => ({ date: i.date, driver: i.driver })) });
+    return [];
+  }
+  const paidAt = new Date();
+  await c.bulkWrite(items.map((i) => ({ updateOne: { filter: { date: i.date, driver: i.driver }, update: { $set: { paidAt, paidBy: by } }, upsert: true } })));
+  return items.map((i) => ({ ...i, paidAt: paidAt.toISOString(), paidBy: by }));
+}

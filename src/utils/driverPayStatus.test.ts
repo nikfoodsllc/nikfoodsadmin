@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { payTrend, driverLabel, filterPayRows, markKey, summarizePayRows, validatePaidBody } from './driverPayStatus';
+import { validateBulkPaidBody, payTrend, driverLabel, filterPayRows, markKey, summarizePayRows, validatePaidBody } from './driverPayStatus';
 
 const row = (date: string, driverName: string, deliveries: number, total: number) => ({ date, driverName, driverSerial: '001', plannedMinutes: 300, deliveries, paidMinutes: 330, total });
 const rows = [row('2026-11-24', 'Pawan', 28, 183.75), row('2026-11-24', 'Seattle', 31, 216.5), row('2026-11-20', 'Pawan', 33, 217.75), row('2026-11-20', '', 10, 100)];
@@ -50,5 +50,16 @@ describe('payTrend', () => {
     expect(t.byWeek).toBe(false);
     expect(t.points).toHaveLength(5);
     expect(t.values('payPerDay', 'All drivers')).toEqual([158.88, null, null, null, 200.13]);
+  });
+});
+
+describe('validateBulkPaidBody', () => {
+  it('accepts a list, drops duplicates, refuses bad items and empty or huge lists', () => {
+    expect(validateBulkPaidBody({ paid: true, items: [{ date: '2026-11-24', driver: 'Pawan' }, { date: '2026-11-24', driver: ' Pawan' }, { date: '2026-11-20', driver: 'Pawan' }] }))
+      .toEqual({ paid: true, items: [{ date: '2026-11-24', driver: 'Pawan' }, { date: '2026-11-20', driver: 'Pawan' }] });
+    expect(validateBulkPaidBody({ paid: true, items: [{ date: 'x', driver: 'P' }] })).toBeNull();
+    expect(validateBulkPaidBody({ paid: true, items: [] })).toBeNull();
+    expect(validateBulkPaidBody({ paid: 'y', items: [{ date: '2026-11-24', driver: 'P' }] })).toBeNull();
+    expect(validateBulkPaidBody({ paid: false, items: Array.from({ length: 201 }, () => ({ date: '2026-11-24', driver: 'P' })) })).toBeNull();
   });
 });
