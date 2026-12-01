@@ -248,6 +248,20 @@ export interface MatchCandidate {
 
 export type MatchLevel = 'sure' | 'check' | 'none';
 
+/** the weekday a text names ("Veg Combo (Our Bestseller for Thursday)" -> 4), or null */
+export function weekdayIn(text: string): number | null {
+  for (const w of text.toLowerCase().split(/[^a-z]+/)) {
+    if (w.length >= 6 && WEEKDAY_BY_WORD.has(w)) return WEEKDAY_BY_WORD.get(w)!;
+  }
+  return null;
+}
+
+/** picker search: every typed word somewhere in the name, any order ("veg combo thursday") */
+export function pickerMatches(name: string, input: string): boolean {
+  const n = normalizeName(name);
+  return normalizeName(input).split(' ').filter(Boolean).every((w) => n.includes(w));
+}
+
 export interface LineMatch {
   typed: string;
   /** best item, or null when nothing is close */
@@ -265,9 +279,16 @@ export const CHECK_SCORE = 0.62;
  * Best item for one typed line. `preferIds` (items of this category) win a near tie.
  * sure = exact or nearly; check = probably, please look; none = nothing close enough (left unticked).
  */
-export function matchLine(typed: string, items: MatchCandidate[], preferIds: Set<string> = new Set()): LineMatch {
+export function matchLine(typed: string, items: MatchCandidate[], preferIds: Set<string> = new Set(), weekday?: number): LineMatch {
+  const typedDay = weekdayIn(typed);
   const scored = items
-    .map((it) => ({ _id: it._id, name: it.name, score: nameScore(typed, it.name) + (preferIds.has(it._id) ? 0.04 : 0) }))
+    .map((it) => {
+      let score = nameScore(typed, it.name) + (preferIds.has(it._id) ? 0.04 : 0);
+      // "Veg combo" under Thursday: the item named for Thursday, not the Wednesday one
+      const named = weekdayIn(it.name);
+      if (weekday !== undefined && typedDay === null && named !== null) score += named === weekday ? 0.08 : -0.08;
+      return { _id: it._id, name: it.name, score };
+    })
     .sort((x, y) => y.score - x.score || x.name.localeCompare(y.name));
   const options = scored.slice(0, 6).map((o) => ({ ...o, score: Math.min(1, o.score) }));
   const top = options[0];
