@@ -34,22 +34,18 @@ describe('driver pay status', () => {
 });
 
 describe('payTrend', () => {
-  it('weekly points (Sat-Fri) for 4 weeks, gaps where a driver did not drive', () => {
-    const t = payTrend(rows, { from: '2026-11-03', to: '2026-11-30' });
-    expect(t.byWeek).toBe(true);
-    expect(t.points.map((p) => p.key)).toEqual(['2026-10-31', '2026-11-07', '2026-11-14', '2026-11-21', '2026-11-28']);
+  it('one point per day with routes, gaps where a driver did not drive', () => {
+    const t = payTrend(rows);
+    expect(t.points.map((p) => p.key)).toEqual(['2026-11-20', '2026-11-24']);
+    expect(t.points[1].detail).toBe('Tue, Nov 24');
     expect(t.drivers).toEqual(['Driver 001', 'Pawan', 'Seattle']);
-    // Nov 20 is in the week of Nov 14, Nov 24 in the week of Nov 21
-    expect(t.values('payPerDay', 'Pawan')).toEqual([null, null, 217.75, 183.75, null]);
-    expect(t.values('costPerDelivery', 'Seattle')).toEqual([null, null, null, 6.98, null]);
-    expect(t.values('deliveriesPerDay', 'All drivers')).toEqual([null, null, 21.5, 29.5, null]);
-    expect(t.values('payPerDay', 'Nobody')).toEqual([null, null, null, null, null]);
-  });
-  it('daily points for 14 days or less', () => {
-    const t = payTrend(rows, { from: '2026-11-20', to: '2026-11-24' });
-    expect(t.byWeek).toBe(false);
-    expect(t.points).toHaveLength(5);
-    expect(t.values('payPerDay', 'All drivers')).toEqual([158.88, null, null, null, 200.13]);
+    expect(t.values('payPerDay', 'Pawan')).toEqual([217.75, 183.75]);
+    expect(t.values('payPerDay', 'Seattle')).toEqual([null, 216.5]);
+    expect(t.values('costPerDelivery', 'Seattle')).toEqual([null, 6.98]);
+    expect(t.values('payPerDay', 'All drivers')).toEqual([158.88, 200.13]);
+    expect(t.values('deliveriesPerDay', 'All drivers')).toEqual([21.5, 29.5]);
+    expect(t.values('payPerDay', 'Nobody')).toEqual([null, null]);
+    expect(payTrend([]).points).toEqual([]);
   });
 });
 
