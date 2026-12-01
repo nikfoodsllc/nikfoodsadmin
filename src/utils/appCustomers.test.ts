@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { filterAppCustomers, getsMenuAlerts, menuStatus, phoneText, seenText, type AppCustomer, platformCounts, platformsOf } from './appCustomers';
+import { countsFor, filterAppCustomers, forPlatform, getsMenuAlerts, menuStatus, phoneText, platformSplit, seenText, splitText, type AppCustomer, platformCounts, platformsOf } from './appCustomers';
 
 const c = (over: Partial<AppCustomer>): AppCustomer => ({ permission: 'allowed', userId: 'x', name: 'Amy Rao', email: 'amy@example.com', phone: '2065550101', phones: [{ permission: 'allowed', platform: 'ios', deviceName: "Amy's iPhone", appVersion: '1.0.1', lastSeenAt: null, firstSeenAt: null }], lastSeenAt: null, orders: true, menuSwitch: true, menuSubscribed: true, reminders: false, ...over });
 
@@ -86,5 +86,40 @@ describe('iPhone and Android', () => {
   it('names Android phones by model and says Android', () => {
     expect(phoneText({ ...phone('android'), deviceName: 'Pixel 7' })).toContain('Pixel 7 (Android)');
     expect(phoneText({ ...phone('android'), deviceName: '' })).toContain('Android phone');
+  });
+});
+
+describe('iPhone / Android split', () => {
+  const ph = (platform: string, permission: 'allowed' | 'denied' | 'notAsked' = 'allowed') => ({ permission, platform, deviceName: '', appVersion: '1.0.8', lastSeenAt: null, firstSeenAt: null });
+  const list = [
+    c({ userId: 'i1', phones: [ph('ios')] }),
+    c({ userId: 'i2', permission: 'denied', phones: [ph('ios', 'denied')], orders: false }),
+    c({ userId: 'a1', phones: [ph('android')], reminders: true }),
+    // allowed on the iPhone, said No on Android: allowed overall, but Said No when looking at Android only
+    c({ userId: 'b1', phones: [ph('ios'), ph('android', 'denied')] }),
+  ];
+  it('splits customers so the three numbers add up', () => {
+    const split = platformSplit(list);
+    expect(split).toEqual({ iosOnly: 2, androidOnly: 1, both: 1 });
+    expect(split.iosOnly + split.androidOnly + split.both).toBe(list.length);
+    expect(splitText(split)).toBe('2 iPhone · 1 Android · 1 both');
+    expect(splitText({ iosOnly: 3, androidOnly: 0, both: 0 })).toBe('3 iPhone · 0 Android');
+  });
+  it('sees a customer through one app only', () => {
+    expect(forPlatform(list[3], 'android')?.permission).toBe('denied');
+    expect(forPlatform(list[3], 'ios')?.permission).toBe('allowed');
+    expect(forPlatform(list[2], 'ios')).toBeNull();
+    expect(forPlatform(list[0], 'all')).toBe(list[0]);
+  });
+  it('counts the tiles per app', () => {
+    expect(countsFor(list, 'all')).toMatchObject({ customers: 4, allowed: 3, denied: 1, notAsked: 0 });
+    expect(countsFor(list, 'ios')).toMatchObject({ customers: 3, allowed: 2, denied: 1, phones: 3 });
+    expect(countsFor(list, 'android')).toMatchObject({ customers: 2, allowed: 1, denied: 1, reminders: 1 });
+  });
+  it('filters the list per app with that app\'s permission', () => {
+    const ids = (l: AppCustomer[]) => l.map((x) => x.userId);
+    expect(ids(filterAppCustomers(list, '', 'denied', 'android'))).toEqual(['b1']);
+    expect(ids(filterAppCustomers(list, '', 'denied', 'ios'))).toEqual(['i2']);
+    expect(ids(filterAppCustomers(list, '', 'all', 'android'))).toEqual(['a1', 'b1']);
   });
 });
