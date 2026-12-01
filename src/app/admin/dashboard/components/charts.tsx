@@ -181,11 +181,17 @@ function segments(values: Array<number | null>): number[][] {
 }
 
 /** Lines over the weeks or months, one y axis */
-export function LineChart({ points, series, format, height = 220 }: { points: ChartPoint[]; series: LineSeries[]; format: (v: number) => string; height?: number }) {
+export function LineChart({ points, series, format, height = 220, fromZero = true }: { points: ChartPoint[]; series: LineSeries[]; format: (v: number) => string; height?: number; /** false: the axis fits the data, so small changes show */ fromZero?: boolean }) {
   const ticks = useMemo(() => {
     const all = series.flatMap((s) => s.values).filter((v): v is number => typeof v === 'number');
+    if (!fromZero && all.length) {
+      const lo = Math.min(...all);
+      const hi = Math.max(...all);
+      const pad = Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.05, 0.01);
+      return niceTicks(Math.max(0, lo - pad), hi + pad);
+    }
     return niceTicks(Math.min(0, ...all), Math.max(1, ...all));
-  }, [series]);
+  }, [series, fromZero]);
   return (
     <>
       <Legend items={series} />

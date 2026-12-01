@@ -272,6 +272,7 @@ export default function DriversTab({ token }: { token: string }) {
                 <Box sx={{ minWidth: 0 }}>
                   <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{metricDef.label}, {trend.byWeek ? 'week by week (Sat–Fri)' : 'day by day'}</Typography>
                   <LineChart
+                    fromZero={false}
                     points={trend.points}
                     format={metricDef.format}
                     series={[
@@ -288,6 +289,7 @@ export default function DriversTab({ token }: { token: string }) {
           <SimpleTable
             head={['Day', 'Driver', 'Time', 'Stops', 'Pay', 'Status']}
             align={['left', 'left', 'right', 'right', 'right', 'right']}
+            phoneHide={[2]}
             rows={rows.slice(0, showAll || filtered ? undefined : 10).map((r) => [
               shortDay(r.date),
               <Box key="d" sx={{ whiteSpace: 'normal' }}>{r.driverName || `Driver ${r.driverSerial}`}</Box>,
