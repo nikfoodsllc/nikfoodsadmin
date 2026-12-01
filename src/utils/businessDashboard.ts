@@ -436,7 +436,7 @@ export function taxByMonth(orders: SaleOrder[], range: DayRange): Array<{ month:
 // Driver pay
 // ---------------------------------------------------------------------------------------------
 
-/** Pay rule: planned route time + 30 minutes, rounded UP to the next 15 minutes, at an hourly rate, plus a fixed amount per delivery */
+/** Pay rule: planned route time rounded UP to the next 15 minutes, + 30 minutes (same result either order), at an hourly rate, plus a fixed amount per delivery */
 export const DRIVER_PAY = { hourlyRate: 19, bufferMinutes: 30, roundToMinutes: 15, perDelivery: 3 } as const;
 
 /**
