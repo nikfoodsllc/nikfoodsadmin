@@ -21,10 +21,11 @@ import {
   InputAdornment,
   IconButton,
 } from '@mui/material';
-import { IconSearch, IconX, IconChevronDown, IconChevronRight, IconCirclePlus, IconGripVertical } from '@tabler/icons-react';
+import { IconSearch, IconX, IconChevronDown, IconChevronRight, IconCirclePlus, IconGripVertical, IconClipboardText } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Snackbar } from '@mui/material';
 import AddToCombosDialog from '@/app/admin/food-items/components/AddToCombosDialog';
+import MenuImportDialog from './MenuImportDialog';
 import { reorderGroupInDay, setItemOnDays, weekState } from '@/utils/dayWiseSelection';
 import { CategoryDayWiseItem, FoodCategory } from '@/types/order';
 import { useAuth } from '@/contexts/AuthContext';
@@ -70,6 +71,10 @@ interface DayWiseItemSelectorProps {
   categoryName?: string;
   /** shown on the right of the search box (the page puts Save Changes here) */
   actions?: ReactNode;
+  /** the category is hidden from customers (isDraft) */
+  categoryHidden?: boolean;
+  /** after Import menu put items on the days: hide = also hide the category from customers now */
+  onMenuImported?: (hide: boolean, summary: { items: number; days: number }) => void;
 }
 
 // Row tints: locked = amber, on for any day = green, on for no day = plain white
@@ -88,6 +93,8 @@ export default function DayWiseItemSelector({
   categoryId = '',
   categoryName = '',
   actions,
+  categoryHidden = false,
+  onMenuImported,
 }: DayWiseItemSelectorProps) {
   const { token, isAuthenticated } = useAuth();
   const { availableDates, loading: datesLoading, error: datesError } = useAvailableDates({
@@ -100,6 +107,7 @@ export default function DayWiseItemSelector({
   const lockedItemIdSet = useMemo(() => new Set(lockedItemIds), [lockedItemIds]);
   const [comboTarget, setComboTarget] = useState<{ _id: string; name: string } | null>(null);
   const [comboNote, setComboNote] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
 
   // Fetch food items and sub-categories on component mount
   useEffect(() => {
@@ -274,6 +282,11 @@ const allDateLabels = useMemo(() => {
   );
 
   const showSubCategoryGroups = subCategories.length > 0;
+  // items of this category or its sub-categories: they win a close match in Import menu
+  const categoryItemIds = useMemo(
+    () => new Set(foodItems.filter((f) => (f.category || []).some((id) => id === categoryId || subCategoryIds.has(id))).map((f) => f._id)),
+    [foodItems, categoryId, subCategoryIds]
+  );
 
   const displayFoodItems = useMemo(() => {
     if (!showSubCategoryGroups) {
@@ -677,7 +690,18 @@ const allDateLabels = useMemo(() => {
         <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
           Date-wise Item Assignment
         </Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {onMenuImported && (
+            <Chip
+              icon={<IconClipboardText size={16} />}
+              label="Import menu"
+              onClick={() => setImportOpen(true)}
+              disabled={disabled || loading}
+              color="primary"
+              variant="outlined"
+              size="small"
+            />
+          )}
           <Tooltip title="Unchecks all date assignments except locked rows">
             <Chip
               label="Clear All"
@@ -953,6 +977,23 @@ const allDateLabels = useMemo(() => {
         </Typography>
       </Box>
       <AddToCombosDialog open={Boolean(comboTarget)} item={comboTarget} token={token} onClose={() => setComboTarget(null)} onSaved={(m) => setComboNote(m)} />
+      {onMenuImported && (
+        <MenuImportDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          items={foodItems}
+          preferIds={categoryItemIds}
+          days={allDateLabels}
+          value={value}
+          lockedIds={lockedItemIdSet}
+          categoryName={categoryName || 'This category'}
+          categoryHidden={categoryHidden}
+          onApply={(next, hide, summary) => {
+            onChange(next);
+            onMenuImported(hide, summary);
+          }}
+        />
+      )}
       <Snackbar open={Boolean(comboNote)} autoHideDuration={4000} onClose={() => setComboNote('')} message={comboNote} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
     </Box>
   );
