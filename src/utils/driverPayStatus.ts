@@ -109,60 +109,49 @@ export function validatePaidBody(raw: unknown): { date: string; driver: string; 
 export type PayMetric = 'costPerDelivery' | 'payPerDay' | 'deliveriesPerDay';
 
 export interface PayTrend {
-  /** one point per kitchen week (Sat-Fri), or per day for a period of 14 days or less */
+  /** one point per day that had routes, oldest first */
   points: Array<{ key: string; label: string; detail: string }>;
-  byWeek: boolean;
   drivers: string[];
-  /** value per driver ('All drivers' included) and point; null = that driver did not drive then */
+  /** value per driver ('All drivers' included) and day; null = that driver did not drive that day */
   values: (metric: PayMetric, driver: string) => Array<number | null>;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const short = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
-function shift(day: string, n: number): string {
-  const t = new Date(`${day}T12:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + n);
-  return t.toISOString().slice(0, 10);
-}
-const weekStart = (day: string) => shift(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 1) % 7));
 
-/** Averages over time for the charts: cost per delivery, pay per day and deliveries per day, per driver and for all drivers. */
-export function payTrend(rows: PayRow[], range: { from: string; to: string }): PayTrend {
-  const spanDays = Math.round((Date.parse(`${range.to}T12:00:00Z`) - Date.parse(`${range.from}T12:00:00Z`)) / 86_400_000) + 1;
-  const byWeek = spanDays > 14;
-  const points: PayTrend['points'] = [];
-  for (let d = byWeek ? weekStart(range.from) : range.from; d <= range.to; d = shift(d, byWeek ? 7 : 1)) {
-    points.push({ key: d, label: short(d), detail: byWeek ? `Week of ${short(d)} – ${short(shift(d, 6))}` : short(d) });
-  }
-  const index = new Map(points.map((p, i) => [p.key, i]));
-  type Acc = { pay: number; deliveries: number; days: Set<string> };
+/** Day-by-day averages for the chart: cost per delivery, pay per day and deliveries per day, per driver and for all drivers. */
+export function payTrend(rows: PayRow[]): PayTrend {
+  const days = [...new Set(rows.map((r) => r.date))].sort();
+  const points = days.map((d) => ({ key: d, label: short(d), detail: `${WEEKDAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]}, ${short(d)}` }));
+  const index = new Map(days.map((d, i) => [d, i]));
+  type Acc = { pay: number; deliveries: number; drivers: Set<string> };
   const acc = new Map<string, Acc[]>();
   const bucket = (driver: string, i: number): Acc => {
-    if (!acc.has(driver)) acc.set(driver, points.map(() => ({ pay: 0, deliveries: 0, days: new Set<string>() })));
+    if (!acc.has(driver)) acc.set(driver, points.map(() => ({ pay: 0, deliveries: 0, drivers: new Set<string>() })));
     return acc.get(driver)![i];
   };
   for (const r of rows) {
-    const i = index.get(byWeek ? weekStart(r.date) : r.date);
-    if (i === undefined) continue;
+    const i = index.get(r.date)!;
     const d = driverLabel(r);
-    for (const [name, dayKey] of [[d, r.date], ['All drivers', markKey(r.date, d)]] as Array<[string, string]>) {
+    for (const name of [d, 'All drivers']) {
       const b = bucket(name, i);
       b.pay += r.total;
       b.deliveries += r.deliveries;
-      b.days.add(dayKey);
+      b.drivers.add(d);
     }
   }
   const drivers = [...acc.keys()].filter((k) => k !== 'All drivers').sort();
   return {
     points,
-    byWeek,
     drivers,
     values: (metric, driver) =>
-      (acc.get(driver) ?? points.map(() => ({ pay: 0, deliveries: 0, days: new Set<string>() }))).map((b) => {
-        if (b.days.size === 0) return null;
+      (acc.get(driver) ?? points.map(() => ({ pay: 0, deliveries: 0, drivers: new Set<string>() }))).map((b) => {
+        if (b.drivers.size === 0) return null;
         if (metric === 'costPerDelivery') return b.deliveries ? round2(b.pay / b.deliveries) : null;
-        if (metric === 'payPerDay') return round2(b.pay / b.days.size);
-        return Math.round((b.deliveries / b.days.size) * 10) / 10;
+        // per driver day: for 'All drivers' the average over the drivers who drove that day
+        if (metric === 'payPerDay') return round2(b.pay / b.drivers.size);
+        return Math.round((b.deliveries / b.drivers.size) * 10) / 10;
       }),
   };
 }

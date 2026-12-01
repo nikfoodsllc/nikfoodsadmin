@@ -5,7 +5,7 @@ import { Alert, Box, Button, Checkbox, Chip, ToggleButton, ToggleButtonGroup, Ci
 import { IconCheck } from '@tabler/icons-react';
 import { count, EmptyNote, money2, rangeText, Section, SimpleTable } from './ui';
 import DriverRatesDialog from './DriverRatesDialog';
-import { BarChart, LineChart, MUTED, SERIES } from './charts';
+import { LineChart, MUTED, SERIES } from './charts';
 import { DRIVER_PAY, formatMinutes, shortDay, type DriverRates } from '@/utils/businessDashboard';
 import { pacificToday } from '@/utils/abandonedCheckouts';
 import { addDays } from '@/utils/lockedMenu';
@@ -120,7 +120,7 @@ export default function DriversTab({ token }: { token: string }) {
   const days = useMemo(() => [...new Set(allRows.map((r) => r.date))].sort().reverse(), [allRows]);
   const [metric, setMetric] = useState<PayMetric>('costPerDelivery');
   const metricDef = METRICS.find((m) => m.id === metric)!;
-  const trend = useMemo(() => payTrend(rows, data?.from && data?.to ? { from: data.from, to: data.to } : range), [rows, data, range]);
+  const trend = useMemo(() => payTrend(rows), [rows]);
   // a driver keeps the same color whatever the filters (color follows the driver, not the rank)
   const colorOf = (name: string) => SERIES[Math.max(0, driverNames.indexOf(name)) % SERIES.length];
   const filtered = filters.driver !== '' || filters.date !== '' || filters.status !== 'all';
@@ -296,33 +296,17 @@ export default function DriversTab({ token }: { token: string }) {
                   ))}
                 </ToggleButtonGroup>
               </Box>
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(0, 3fr)' }, gap: 3 }}>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{metricDef.label}, each driver</Typography>
-                  <BarChart
-                    points={[...summary.drivers, ...(summary.drivers.length > 1 ? [summary.all] : [])].map((d) => ({ label: d.driver === 'All drivers' ? 'All' : d.driver, detail: d.driver }))}
-                    values={[...summary.drivers, ...(summary.drivers.length > 1 ? [summary.all] : [])].map((d) => d[metric])}
-                    name={metricDef.label}
-                    format={metricDef.format}
-                    extra={(i) => {
-                      const d = [...summary.drivers, summary.all][i];
-                      return d ? <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{count(d.days)} {d.days === 1 ? 'day' : 'days'} · {count(d.deliveries)} deliveries</Typography> : null;
-                    }}
-                  />
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{metricDef.label}, {trend.byWeek ? 'week by week (Sat–Fri)' : 'day by day'}</Typography>
-                  <LineChart
-                    fromZero={false}
-                    points={trend.points}
-                    format={metricDef.format}
-                    series={[
-                      ...trend.drivers.map((name) => ({ name, color: colorOf(name), values: trend.values(metric, name) })),
-                      ...(trend.drivers.length > 1 ? [{ name: 'All drivers', color: MUTED, dashed: true, values: trend.values(metric, 'All drivers') }] : []),
-                    ]}
-                  />
-                </Box>
-              </Box>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{metricDef.label}, each delivery day</Typography>
+              <LineChart
+                height={260}
+                fromZero={false}
+                points={trend.points}
+                format={metricDef.format}
+                series={[
+                  ...trend.drivers.map((name) => ({ name, color: colorOf(name), values: trend.values(metric, name) })),
+                  ...(trend.drivers.length > 1 ? [{ name: 'All drivers', color: MUTED, dashed: true, values: trend.values(metric, 'All drivers') }] : []),
+                ]}
+              />
             </Box>
           )}
           <Typography sx={{ fontWeight: 600, fontSize: 14, mb: 1 }}>Each route</Typography>
