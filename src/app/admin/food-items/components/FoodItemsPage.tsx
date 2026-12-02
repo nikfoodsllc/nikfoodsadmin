@@ -35,6 +35,7 @@ import DeleteConfirmDialog from './DeleteConfirmDialog';
 import AddToCombosDialog from './AddToCombosDialog';
 import TableFilters from './TableFilters';
 import { PreparationType } from '@/utils/preparationType';
+import { COMBO_SLOTS, comboSlotLabel, type ComboSlot } from '@/utils/comboSlots';
 import { AllergenBulkMode, AllergenKey } from '@/utils/allergens';
 import AllergensField from './AllergensField';
 import { StickerFlag } from '@/utils/stickerFlag';
@@ -70,6 +71,7 @@ interface FoodItem {
   public_id?: string;
   itemType: 'simple' | 'portions' | 'combo';
   preparationType?: PreparationType;
+  comboSlot?: string;
   sticker?: StickerFlag;
   splitSticker?: StickerFlag;
   heatingInstructions?: string;
@@ -172,7 +174,7 @@ interface ComboFoodItem {
   isDraft?: boolean;
 }
 
-type BulkField = 'available' | 'veg' | 'chefsPick' | 'allowInstructions' | 'preparation' | 'allergens' | 'sticker' | 'splitSticker' | 'heating';
+type BulkField = 'available' | 'veg' | 'chefsPick' | 'allowInstructions' | 'preparation' | 'comboSlot' | 'allergens' | 'sticker' | 'splitSticker' | 'heating';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type FoodItemFormData = any;
@@ -521,6 +523,34 @@ export default function FoodItemsPage() {
       const skippedText = skipped > 0 ? `${skipped} ${skipped === 1 ? 'combo' : 'combos'} skipped (combos have no prep type)` : '';
       if (changed > 0) showSnackbar(`${changed} ${changed === 1 ? 'item' : 'items'} set to ${label}${skippedText ? `; ${skippedText}` : ''}`);
       else showSnackbar(`Nothing changed: ${skippedText}`, 'error');
+      setSelectedIds(new Set());
+      setBulkField(null);
+      await fetchItems();
+    } catch (error) {
+      console.error(error);
+      showSnackbar(error instanceof Error ? error.message : 'Failed to update items', 'error');
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const applyComboSlot = async (comboSlot: ComboSlot | 'suggested' | null) => {
+    if (selectedIds.size === 0) return;
+    try {
+      setBulkLoading(true);
+      const response = await fetch('/api/admin/food-items/combo-slot', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ids: [...selectedIds], comboSlot }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Failed to update items');
+      const skipped = Number(data.data?.skippedCombos) || 0;
+      const changed = selectedIds.size - skipped;
+      const label = comboSlot === 'suggested' ? 'their suggested slot' : comboSlot === null ? 'Not set' : comboSlotLabel(comboSlot);
+      const skippedText = skipped > 0 ? `${skipped} ${skipped === 1 ? 'combo' : 'combos'} skipped` : '';
+      if (changed > 0) showSnackbar(`${changed} ${changed === 1 ? 'item' : 'items'} set to ${label}${skippedText ? `; ${skippedText}` : ''}`);
+      else showSnackbar(`Nothing changed: ${skippedText || 'no items'}`, 'error');
       setSelectedIds(new Set());
       setBulkField(null);
       await fetchItems();
@@ -960,6 +990,7 @@ export default function FoodItemsPage() {
               <ToggleButton value="chefsPick">Chef&apos;s Pick</ToggleButton>
               <ToggleButton value="allowInstructions">Special Instructions</ToggleButton>
               <ToggleButton value="preparation">Preparation Type</ToggleButton>
+              <ToggleButton value="comboSlot">Combo Slot</ToggleButton>
               <ToggleButton value="allergens">Allergens</ToggleButton>
               <ToggleButton value="sticker">Sticker</ToggleButton>
               <ToggleButton value="splitSticker">Split Sticker</ToggleButton>
@@ -1020,6 +1051,22 @@ export default function FoodItemsPage() {
               </Button>
               <Button size="small" variant="contained" disabled={bulkLoading} onClick={() => applyPreparationType('ready_to_eat')} sx={{ textTransform: 'none', backgroundColor: '#047857', '&:hover': { backgroundColor: '#065F46' } }}>
                 Ready to eat
+              </Button>
+            </Box>
+          )}
+          {bulkField === 'comboSlot' && (
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+              <Typography sx={{ fontSize: 13, color: '#3730A3' }}>Set Combo Slot to:</Typography>
+              <Button size="small" variant="contained" disabled={bulkLoading} onClick={() => applyComboSlot('suggested')} sx={{ textTransform: 'none' }}>
+                Use suggestions
+              </Button>
+              {COMBO_SLOTS.map((slot) => (
+                <Button key={slot} size="small" variant="outlined" disabled={bulkLoading} onClick={() => applyComboSlot(slot)} sx={{ textTransform: 'none', backgroundColor: '#fff' }}>
+                  {comboSlotLabel(slot)}
+                </Button>
+              ))}
+              <Button size="small" disabled={bulkLoading} onClick={() => applyComboSlot(null)} sx={{ textTransform: 'none' }}>
+                Not set
               </Button>
             </Box>
           )}

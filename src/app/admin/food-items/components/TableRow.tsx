@@ -7,6 +7,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Image from 'next/image';
 import TypeBadge from './TypeBadge';
 import PreparationBadge from './PreparationBadge';
+import ComboSlotBadge from './ComboSlotBadge';
 import AllergenBadges from './AllergenBadges';
 import StickerBadge from './StickerBadge';
 import ChefsPickBadge from './ChefsPickBadge';
@@ -26,6 +27,7 @@ interface FoodItem {
   public_id?: string;
   itemType: 'simple' | 'portions' | 'combo';
   preparationType?: 'cooked' | 'ready_to_eat';
+  comboSlot?: string;
   sticker?: 'yes' | 'no';
   splitSticker?: 'yes' | 'no';
   heatingInstructions?: string;
@@ -327,6 +329,12 @@ export default function TableRow({ item, index, columns, onEdit, onDelete, onDup
     preparation: (
       <TableCell sx={{ padding: '8px', verticalAlign: 'middle' }}>
         <PreparationBadge value={item.preparationType} />
+      </TableCell>
+    ),
+    // Combo slot: which part of the day's combo the dish fills when the menu is imported
+    comboSlot: (
+      <TableCell sx={{ padding: '8px', verticalAlign: 'middle' }}>
+        {item.itemType === 'combo' ? <ComboSlotBadge combo /> : <ComboSlotBadge value={item.comboSlot} />}
       </TableCell>
     ),
     // Allergens: chips, or None

@@ -31,12 +31,16 @@ describe('foodItemFilterParams', () => {
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, allergen: 'none' })).toEqual([['allergen', 'none']]);
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, allergen: 'all' })).toEqual([]);
   });
+  it('sends the combo slot filter', () => {
+    expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, comboSlot: 'veg_curry' })).toEqual([['comboSlot', 'veg_curry']]);
+    expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, comboSlot: 'not_set' })).toEqual([['comboSlot', 'not_set']]);
+  });
   it('sends the sticker filter', () => {
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, sticker: 'yes' })).toEqual([['sticker', 'yes']]);
   });
 
   it('sends all four together', () => {
-    expect(foodItemFilterParams({ veg: 'true', available: 'false', itemType: 'combo', preparation: 'cooked', allergen: 'all', sticker: 'all', splitSticker: 'all', heating: 'all', chefsPick: 'all', allowInstructions: 'all', stock: 'all', category: 'all', subCategory: 'all' })).toEqual([
+    expect(foodItemFilterParams({ veg: 'true', available: 'false', itemType: 'combo', preparation: 'cooked', comboSlot: 'all', allergen: 'all', sticker: 'all', splitSticker: 'all', heating: 'all', chefsPick: 'all', allowInstructions: 'all', stock: 'all', category: 'all', subCategory: 'all' })).toEqual([
       ['veg', 'true'],
       ['available', 'false'],
       ['itemType', 'combo'],

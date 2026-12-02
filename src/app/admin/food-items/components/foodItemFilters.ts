@@ -3,6 +3,7 @@ import { AllergenFilter, isAllergenFilter } from '@/utils/allergens';
 import { StickerFilter, isStickerFilter } from '@/utils/stickerFlag';
 import { ChefsPickFilter, isChefsPickFilter } from '@/utils/chefsPick';
 import { InstructionsFilter, isInstructionsFilter } from '@/utils/itemInstructions';
+import { ComboSlotFilter, isComboSlotFilter } from '@/utils/comboSlots';
 
 export type StockFilter = 'all' | 'none' | 'has' | 'ok' | 'low' | 'out';
 export const isStockFilter = (value: unknown): value is StockFilter => value === 'all' || value === 'none' || value === 'has' || value === 'ok' || value === 'low' || value === 'out';
@@ -13,6 +14,8 @@ export interface FoodItemFilters {
   available: 'all' | 'true' | 'false';
   itemType: 'all' | 'simple' | 'portions' | 'combo';
   preparation: PreparationFilter;
+  /** Combo slot: all = off, not_set = still to be set, or one slot */
+  comboSlot: ComboSlotFilter;
   /** Allergens: all = off, none = no allergens, or one allergen the item contains */
   allergen: AllergenFilter;
   sticker: StickerFilter;
@@ -58,6 +61,7 @@ export const DEFAULT_FOOD_ITEM_FILTERS: FoodItemFilters = {
   available: 'all',
   itemType: 'all',
   preparation: 'all',
+  comboSlot: 'all',
   allergen: 'all',
   sticker: 'all',
   splitSticker: 'all',
@@ -80,6 +84,7 @@ export function foodItemFilterParams(filters: FoodItemFilters, tree?: CategoryTr
   if (filters.preparation !== 'all' && isPreparationFilter(filters.preparation)) {
     params.push(['preparationType', filters.preparation]);
   }
+  if (filters.comboSlot && filters.comboSlot !== 'all' && isComboSlotFilter(filters.comboSlot)) params.push(['comboSlot', filters.comboSlot]);
   if (filters.allergen !== 'all' && isAllergenFilter(filters.allergen)) params.push(['allergen', filters.allergen]);
   if (filters.sticker !== 'all' && isStickerFilter(filters.sticker)) params.push(['sticker', filters.sticker]);
   if (filters.splitSticker !== 'all' && isStickerFilter(filters.splitSticker)) params.push(['splitSticker', filters.splitSticker]);

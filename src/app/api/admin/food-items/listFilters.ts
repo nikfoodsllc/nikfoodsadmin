@@ -9,6 +9,7 @@ import { isAllergenKey } from '@/utils/allergens';
  *   available=true|false      Available / Unavailable
  *   itemType=simple|portions|combo
  *   preparationType=cooked|ready_to_eat|not_set
+ *   comboSlot=veg_curry|vegetable|nonveg|none|not_set   (combos are never part of a slot filter)
  *   sticker=yes|no|not_set
  *   splitSticker=yes|no|not_set
  *   heating=none|has|is:<instruction>
@@ -35,6 +36,13 @@ export function foodItemListFilters(params: URLSearchParams): Record<string, unk
   const preparation = params.get('preparationType');
   if (preparation === 'cooked' || preparation === 'ready_to_eat') filter.preparationType = preparation;
   else if (preparation === 'not_set') filter.preparationType = { $nin: ['cooked', 'ready_to_eat'] };
+
+  const comboSlot = params.get('comboSlot');
+  if (comboSlot === 'veg_curry' || comboSlot === 'vegetable' || comboSlot === 'nonveg' || comboSlot === 'none') filter.comboSlot = comboSlot;
+  else if (comboSlot === 'not_set') {
+    filter.comboSlot = { $nin: ['veg_curry', 'vegetable', 'nonveg', 'none'] };
+    if (!filter.itemType) filter.itemType = { $ne: 'combo' };
+  }
 
   const sticker = params.get('sticker');
   if (sticker === 'yes' || sticker === 'no') filter.sticker = sticker;
