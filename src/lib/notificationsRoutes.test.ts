@@ -19,6 +19,14 @@ describe('notificationsTarget', () => {
     expect(notificationsTarget(['templates', '65f1a2b3c4d5e6f7a8b9c0d1'], 'PUT')).toBe('/api/admin/push/templates/65f1a2b3c4d5e6f7a8b9c0d1');
     expect(notificationsTarget(['templates', '65f1a2b3c4d5e6f7a8b9c0d1'], 'DELETE')).toBe('/api/admin/push/templates/65f1a2b3c4d5e6f7a8b9c0d1');
   });
+  it('maps scheduled notifications', () => {
+    expect(notificationsTarget(['scheduled'], 'GET')).toBe('/api/admin/push/scheduled');
+    expect(notificationsTarget(['scheduled'], 'POST')).toBe('/api/admin/push/scheduled');
+    expect(notificationsTarget(['scheduled', '65f1a2b3c4d5e6f7a8b9c0d1'], 'DELETE')).toBe('/api/admin/push/scheduled/65f1a2b3c4d5e6f7a8b9c0d1');
+    expect(notificationsTarget(['scheduled'], 'DELETE')).toBeNull();
+    expect(notificationsTarget(['scheduled', '65f1a2b3c4d5e6f7a8b9c0d1'], 'PUT')).toBeNull();
+    expect(notificationsTarget(['scheduled', '../x'], 'DELETE')).toBeNull();
+  });
   it('refuses wrong methods, odd ids and unknown paths', () => {
     expect(notificationsTarget(['summary'], 'POST')).toBeNull();
     expect(notificationsTarget(['app-users'], 'POST')).toBeNull();

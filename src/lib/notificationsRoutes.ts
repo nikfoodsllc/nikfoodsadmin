@@ -11,11 +11,16 @@ export function notificationsTarget(slug: string[], method: string): string | nu
     if (first === 'app-update' && (method === 'GET' || method === 'PUT' || method === 'POST')) return '/api/admin/push/app-update';
     if (first === 'opens' && method === 'GET') return '/api/admin/push/opens';
     if (first === 'test' && method === 'POST') return '/api/admin/push/test';
+    if (first === 'scheduled' && (method === 'GET' || method === 'POST')) return '/api/admin/push/scheduled';
     return null;
   }
   if (slug.length === 2 && first === 'templates' && (method === 'PUT' || method === 'DELETE')) {
     const safe = id(second);
     return safe ? `/api/admin/push/templates/${safe}` : null;
+  }
+  if (slug.length === 2 && first === 'scheduled' && method === 'DELETE') {
+    const safe = id(second);
+    return safe ? `/api/admin/push/scheduled/${safe}` : null;
   }
   return null;
 }
