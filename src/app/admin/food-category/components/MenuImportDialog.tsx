@@ -37,17 +37,16 @@ import {
   type ImportMode,
   type MatchLevel,
 } from '@/utils/menuImport';
+import { comboExtras, type FamilyItem } from '@/utils/comboFamily';
 
-interface ImportItem {
-  _id: string;
-  name: string;
-}
+type ImportItem = FamilyItem;
 
 interface DayDraft {
   heading: string;
   date: string;
   warning?: string;
-  rows: Array<{ typed: string; itemId: string | null; level: MatchLevel; on: boolean }>;
+  /** extras: what the matched combo brings along (its other sizes and its parts), each can be unticked */
+  rows: Array<{ typed: string; itemId: string | null; level: MatchLevel; on: boolean; extras: Array<{ id: string; on: boolean }> }>;
 }
 
 interface ComboChangeView {
@@ -127,6 +126,8 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
     onClose();
   };
 
+  const extrasFor = (itemId: string | null) => (itemId ? comboExtras(itemId, items).map((id) => ({ id, on: true })) : []);
+
   const read = () => {
     const parsed = parseMenuText(text);
     if (parsed.days.length === 0) {
@@ -145,7 +146,10 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
           warning,
           rows: d.lines.map((typed) => {
             const m = matchLine(typed, items, preferIds, date ? new Date(`${date}T12:00:00Z`).getUTCDay() : d.weekday);
-            return { typed, itemId: m.itemId, level: m.level, on: m.itemId !== null };
+            const extras = extrasFor(m.itemId);
+            // a tie between two sizes of the same combo is not a doubt any more: both go on the menu
+            const sizeTie = m.level === 'check' && m.score >= 0.8 && !!m.options[1] && extras.some((x) => x.id === m.options[1]._id);
+            return { typed, itemId: m.itemId, level: sizeTie ? 'sure' : m.level, on: m.itemId !== null, extras };
           }),
         };
       }),
@@ -154,6 +158,8 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
 
   const setRow = (di: number, ri: number, patch: Partial<DayDraft['rows'][number]>) =>
     setDrafts((prev) => prev && prev.map((d, i) => (i !== di ? d : { ...d, rows: d.rows.map((r, j) => (j === ri ? { ...r, ...patch } : r)) })));
+  const setExtra = (di: number, ri: number, id: string, on: boolean) =>
+    setDrafts((prev) => prev && prev.map((d, i) => (i !== di ? d : { ...d, rows: d.rows.map((r, j) => (j !== ri ? r : { ...r, extras: r.extras.map((x) => (x.id === id ? { ...x, on } : x)) })) })));
   const setDate = (di: number, date: string) =>
     setDrafts((prev) => prev && prev.map((d, i) => (i === di ? { ...d, date, warning: undefined } : d)));
 
@@ -168,14 +174,19 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
 
   const assignments = (drafts ?? [])
     .filter((d) => d.date)
-    .map((d) => ({ date: d.date, itemIds: d.rows.filter((r) => r.on && r.itemId).map((r) => r.itemId!) }))
+    .map((d) => ({
+      date: d.date,
+      itemIds: d.rows.filter((r) => r.on && r.itemId).flatMap((r) => [r.itemId!, ...r.extras.filter((x) => x.on).map((x) => x.id)]),
+      // only the lines typed decide the combo changes (parts brought along by a combo do not)
+      typedIds: d.rows.filter((r) => r.on && r.itemId).map((r) => r.itemId!),
+    }))
     .filter((a) => a.itemIds.length > 0 || mode === 'replace');
-  const pickedCount = assignments.reduce((n, a) => n + a.itemIds.length, 0);
+  const pickedCount = assignments.reduce((n, a) => n + new Set(a.itemIds).size, 0);
   const dayWithoutDate = (drafts ?? []).some((d) => !d.date);
   const sameDateTwice = new Set((drafts ?? []).map((d) => d.date).filter(Boolean)).size !== (drafts ?? []).filter((d) => d.date).length;
 
   // the combo changes these days would make: worked out on the server from each item's Combo Slot (only the newest answer counts)
-  const planKey = JSON.stringify(assignments.map((a) => [a.date, a.itemIds]));
+  const planKey = JSON.stringify(assignments.map((a) => [a.date, a.typedIds]));
   useEffect(() => {
     if (!drafts || !token) return;
     const days = JSON.parse(planKey) as Array<[string, string[]]>;
@@ -219,7 +230,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
         const res = await fetch('/api/admin/menu-import/combos', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ days: assignments.map((a) => ({ date: a.date, itemIds: a.itemIds })), openDates, apply: true, keys: comboKeys, stamps: comboPlan?.stamps ?? {} }),
+          body: JSON.stringify({ days: assignments.map((a) => ({ date: a.date, itemIds: a.typedIds })), openDates, apply: true, keys: comboKeys, stamps: comboPlan?.stamps ?? {} }),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Could not save the combo changes');
@@ -242,7 +253,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
         {!drafts ? (
           <>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              Paste the menu from your notes. Start each day with its name and, if you like, the date in brackets. Put one item per line.
+              Paste the menu from your notes. Start each day with its name and, if you like, the date in brackets. Put one item per line. A combo also adds its other sizes and its parts.
               Without a date, a day goes on the next open one after today.
             </Typography>
             <TextField
@@ -343,7 +354,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
                         getOptionLabel={(o) => o.name}
                         filterOptions={(opts, st) => opts.filter((o) => pickerMatches(o.name, st.inputValue)).slice(0, 80)}
                         isOptionEqualToValue={(a, b) => a._id === b._id}
-                        onChange={(_, v) => setRow(di, ri, v ? { itemId: v._id, level: 'sure', on: true } : { itemId: null, level: 'none', on: false })}
+                        onChange={(_, v) => setRow(di, ri, v ? { itemId: v._id, level: 'sure', on: true, extras: extrasFor(v._id) } : { itemId: null, level: 'none', on: false, extras: [] })}
                         renderInput={(params) => <TextField {...params} placeholder="Pick an item" inputProps={{ ...params.inputProps, 'aria-label': `Item for ${r.typed}` }} />}
                         sx={{
                           minWidth: 0,
@@ -351,6 +362,22 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
                         }}
                       />
                       <Chip size="small" label={chip.label} sx={{ display: { xs: 'none', sm: 'inline-flex' }, height: 22, fontSize: 11, bgcolor: chip.bg, color: chip.fg, fontWeight: 600 }} />
+                      {r.extras.length > 0 && (
+                        <Box sx={{ gridColumn: { xs: '2 / -1', sm: '2 / -1' }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0, minWidth: 0 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+                            Also adds:
+                          </Typography>
+                          {r.extras.map((x) => (
+                            <FormControlLabel
+                              key={x.id}
+                              disabled={!r.on}
+                              sx={{ mr: 0, minWidth: 0, '& .MuiFormControlLabel-label': { fontSize: 13, overflowWrap: 'anywhere' } }}
+                              control={<Checkbox size="small" checked={x.on} onChange={(e) => setExtra(di, ri, x.id, e.target.checked)} sx={{ p: 0.5 }} />}
+                              label={byId.get(x.id)?.name ?? 'Unknown item'}
+                            />
+                          ))}
+                        </Box>
+                      )}
                     </Box>
                   );
                 })}

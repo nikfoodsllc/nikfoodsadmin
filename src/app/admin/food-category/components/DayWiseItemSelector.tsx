@@ -26,6 +26,7 @@ import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-p
 import { Snackbar } from '@mui/material';
 import AddToCombosDialog from '@/app/admin/food-items/components/AddToCombosDialog';
 import MenuImportDialog from './MenuImportDialog';
+import { comboPartIds, type FamilyItem } from '@/utils/comboFamily';
 import { reorderGroupInDay, setItemOnDays, weekState } from '@/utils/dayWiseSelection';
 import { CategoryDayWiseItem, FoodCategory } from '@/types/order';
 import { useAuth } from '@/contexts/AuthContext';
@@ -287,6 +288,7 @@ const allDateLabels = useMemo(() => {
     () => new Set(foodItems.filter((f) => (f.category || []).some((id) => id === categoryId || subCategoryIds.has(id))).map((f) => f._id)),
     [foodItems, categoryId, subCategoryIds]
   );
+  const foodItemById = useMemo(() => new Map(foodItems.map((f) => [String(f._id), f as unknown as FamilyItem])), [foodItems]);
 
   const displayFoodItems = useMemo(() => {
     if (!showSubCategoryGroups) {
@@ -947,9 +949,30 @@ const allDateLabels = useMemo(() => {
                                     >
                                       {items.length > 1 && <IconGripVertical size={16} color="#9CA3AF" style={{ flexShrink: 0 }} />}
                                       <Box sx={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, backgroundColor: item.veg ? '#4CAF50' : '#F44336' }} />
-                                      <Typography variant="body2" sx={{ color: '#333', lineHeight: 1.3, overflowWrap: 'anywhere', flex: 1, minWidth: 0 }}>
-                                        {item.name}
-                                      </Typography>
+                                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                                        <Typography variant="body2" sx={{ color: '#333', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+                                          {item.name}
+                                        </Typography>
+                                        {(() => {
+                                          // a combo lists its parts, so the day can be checked at a glance; parts not on this day are red
+                                          const parts = comboPartIds(foodItemById.get(item._id)).filter((id) => foodItemById.has(id));
+                                          if (parts.length === 0) return null;
+                                          const missing = parts.filter((id) => !isItemSelectedForDay(dayIndex, id));
+                                          const names = (ids: string[]) => ids.map((id) => foodItemById.get(id)!.name).join(', ');
+                                          return (
+                                            <>
+                                              <Typography variant="caption" sx={{ display: 'block', color: '#6B7280', lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+                                                Parts: {names(parts)}
+                                              </Typography>
+                                              {missing.length > 0 && (
+                                                <Typography variant="caption" sx={{ display: 'block', color: '#B91C1C', fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+                                                  Not on this day: {names(missing)}
+                                                </Typography>
+                                              )}
+                                            </>
+                                          );
+                                        })()}
+                                      </Box>
                                     </Box>
                                   )}
                                 </Draggable>

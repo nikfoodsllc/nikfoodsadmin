@@ -260,6 +260,8 @@ const foodItemSchema = z.object({
   preparationType: z.enum(['cooked', 'ready_to_eat']).nullish(),
   // Whether the item's orders get a packing sticker (Kitchen Report; No leaves it off). Optional: null on update means "back to not set yet".
   sticker: z.enum(['yes', 'no']).nullish(),
+  // Combo Slot (Import menu): which part of a day's combo the dish fills. null on update = back to not set; left out = leave as it is
+  comboSlot: z.enum(['veg_curry', 'vegetable', 'nonveg', 'none']).nullish(),
   // Chef's Pick: true = shown in the mobile app's Chef's Pick row; left out on update = leave as it is
   chefsPick: z.boolean().optional(),
   allergens: z.array(z.string()).optional(),
@@ -379,6 +381,7 @@ interface FoodItem {
   preparationType?: 'cooked' | 'ready_to_eat';
   // 'yes' = its orders appear on the Stickers sheet, 'no' = they do not; missing = not set yet
   sticker?: 'yes' | 'no';
+  comboSlot?: 'veg_curry' | 'vegetable' | 'nonveg' | 'none';
   splitSticker?: 'yes' | 'no';
   unitQuantity?: number;
   recipeLines?: RecipeLine[];
@@ -837,6 +840,7 @@ export async function POST(request: NextRequest) {
       spiceLevel: data.spiceLevel || [],
       ...(data.itemType === 'combo' && data.hasSpiceLevel && data.spiceMode ? { spiceMode: data.spiceMode } : {}),
       ...(data.itemType !== 'combo' && isPreparationType(data.preparationType) ? { preparationType: data.preparationType } : {}),
+      ...(data.itemType !== 'combo' && data.comboSlot ? { comboSlot: data.comboSlot } : {}),
       // a new item is on the Stickers sheet unless it was created with Sticker = No
       sticker: isStickerFlag(data.sticker) ? data.sticker : 'yes',
       chefsPick: data.chefsPick === true,
@@ -1076,6 +1080,7 @@ const updateData: Partial<FoodItem> = {
   spiceLevel: data.spiceLevel || [],
   ...(data.itemType === 'combo' && data.hasSpiceLevel && data.spiceMode ? { spiceMode: data.spiceMode } : {}),
   ...(data.itemType !== 'combo' && isPreparationType(data.preparationType) ? { preparationType: data.preparationType } : {}),
+  ...(data.itemType !== 'combo' && data.comboSlot ? { comboSlot: data.comboSlot } : {}),
   ...(isStickerFlag(data.sticker) ? { sticker: data.sticker } : {}),
   ...(typeof data.chefsPick === 'boolean' ? { chefsPick: data.chefsPick } : {}),
   ...(cleanHeatingInstruction(data.heatingInstructions) ? { heatingInstructions: cleanHeatingInstruction(data.heatingInstructions) as string } : {}),
@@ -1176,6 +1181,7 @@ const updateData: Partial<FoodItem> = {
     const unset: Record<string, ''> = {};
     if (data.preparationType === null || data.itemType === 'combo') unset.preparationType = ''; // a combo is always Prep Type N/A
     if (data.sticker === null) unset.sticker = '';
+    if (data.comboSlot === null || data.itemType === 'combo') unset.comboSlot = ''; // combos have no slot
     // an empty or null heating instruction clears it; left out leaves it as it is
     if (data.heatingInstructions !== undefined && cleanHeatingInstruction(data.heatingInstructions) === null) unset.heatingInstructions = '';
     // a combo without spice (or sent without a spice mode) goes back to no spice mode

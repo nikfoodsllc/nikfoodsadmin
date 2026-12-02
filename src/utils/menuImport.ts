@@ -284,6 +284,8 @@ export function matchLine(typed: string, items: MatchCandidate[], preferIds: Set
   const scored = items
     .map((it) => {
       let score = nameScore(typed, it.name) + (preferIds.has(it._id) ? 0.04 : 0);
+      // retired items ("DECOMM_Chole Bhature Combo") lose to the live one with the same name
+      if (/^\s*decomm/i.test(it.name) && !/decomm/i.test(typed)) score -= 0.1;
       // "Veg combo" under Thursday: the item named for Thursday, not the Wednesday one
       const named = weekdayIn(it.name);
       if (weekday !== undefined && typedDay === null && named !== null) score += named === weekday ? 0.08 : -0.08;
