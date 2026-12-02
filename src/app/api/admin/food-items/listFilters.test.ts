@@ -92,4 +92,9 @@ describe('comboContainsFilter', () => {
     expect(inList.map(String)).toEqual([id, id]);
     expect(comboContainsFilter(['bad'])).toEqual([]);
   });
+  it('filters by combo slot; not set leaves combos out', () => {
+    expect(foodItemListFilters(new URLSearchParams('comboSlot=vegetable'))).toEqual({ comboSlot: 'vegetable' });
+    expect(foodItemListFilters(new URLSearchParams('comboSlot=not_set'))).toEqual({ comboSlot: { $nin: ['veg_curry', 'vegetable', 'nonveg', 'none'] }, itemType: { $ne: 'combo' } });
+    expect(foodItemListFilters(new URLSearchParams('comboSlot=junk'))).toEqual({});
+  });
 });
