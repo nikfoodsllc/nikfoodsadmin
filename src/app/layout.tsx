@@ -14,7 +14,8 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "NikFoods Admin - Admin Dashboard",
   description: "Manage your NikFoods business with ease",
-  icons: "/favicon.ico?v=2",
+  // apple: the gold "n" app icon for iPhone home screen / Safari favourites; a new file name (v3...) when it changes so phones refetch it
+  icons: { icon: "/favicon.ico?v=2", apple: [{ url: "/apple-touch-icon-v2.png", sizes: "180x180" }] },
 };
 
 export default function RootLayout({
