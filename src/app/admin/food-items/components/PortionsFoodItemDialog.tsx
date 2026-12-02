@@ -24,6 +24,7 @@ import {
   Divider,
 } from '@mui/material';
 import PreparationTypeField from './PreparationTypeField';
+import ComboSlotField from './ComboSlotField';
 import RecipeLinesField from './RecipeLinesField';
 import { recipeLinesProblem, type RecipeLine } from '@/utils/recipeItems';
 import StickerField from './StickerField';
@@ -35,6 +36,7 @@ import ToggleRow from './ToggleRow';
 import InstructionsField from './InstructionsField';
 import StockField from './StockField';
 import { PreparationType, preparationTypeError } from '@/utils/preparationType';
+import type { ComboSlot } from '@/utils/comboSlots';
 import { IconX } from '@tabler/icons-react';
 import ItemPhotos from './ItemPhotos';
 import { DraftPhoto, photosFromItem } from '@/utils/itemImages';
@@ -62,6 +64,7 @@ interface PortionsFoodItem {
   hasSpiceLevel: boolean;
   spiceLevel?: string[];
   preparationType?: PreparationType | null; // how the kitchen prepares it; null/missing = not set yet
+  comboSlot?: ComboSlot | null; // Import menu: which part of a day's combo it fills; null = back to not set
   splitSticker?: StickerFlag | null; // 'yes' = one sticker per box on the Stickers sheet; null/missing = not set yet
   heatingInstructions?: string | null; // printed on the sticker; missing = none
   recipeLines?: RecipeLine[] | null; // hidden recipe items that go with it (raita, chutney) and how much per size; missing = none
@@ -412,6 +415,9 @@ export default function PortionsFoodItemDialog({
             required
             error={errors.preparationType}
           />
+
+          {/* Combo Slot: where Import menu puts this dish in the day's Veg / Non-Veg Combo */}
+          <ComboSlotField value={formData.comboSlot} onChange={(value) => setFormData((prev) => ({ ...prev, comboSlot: value }))} />
 
           {/* Sticker: Yes / No / not set yet (only Yes items appear on the Stickers sheet) */}
           <AllergensField value={formData.allergens} onChange={(value) => setFormData((prev) => ({ ...prev, allergens: value }))} disabled={loading} />
