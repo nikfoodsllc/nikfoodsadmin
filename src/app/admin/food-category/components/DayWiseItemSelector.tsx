@@ -74,7 +74,7 @@ interface DayWiseItemSelectorProps {
   /** the category is hidden from customers (isDraft) */
   categoryHidden?: boolean;
   /** after Import menu put items on the days: hide = also hide the category from customers now */
-  onMenuImported?: (hide: boolean, summary: { items: number; days: number }) => void;
+  onMenuImported?: (hide: boolean, summary: { items: number; days: number; combos?: number }) => void;
 }
 
 // Row tints: locked = amber, on for any day = green, on for no day = plain white
@@ -979,6 +979,7 @@ const allDateLabels = useMemo(() => {
       <AddToCombosDialog open={Boolean(comboTarget)} item={comboTarget} token={token} onClose={() => setComboTarget(null)} onSaved={(m) => setComboNote(m)} />
       {onMenuImported && (
         <MenuImportDialog
+          token={token}
           open={importOpen}
           onClose={() => setImportOpen(false)}
           items={foodItems}

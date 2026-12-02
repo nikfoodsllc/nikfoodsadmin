@@ -31,6 +31,7 @@ interface FoodItem {
   public_id?: string;
   itemType: 'simple' | 'portions' | 'combo';
   preparationType?: 'cooked' | 'ready_to_eat';
+  comboSlot?: string;
   sticker?: 'yes' | 'no';
   splitSticker?: 'yes' | 'no';
   heatingInstructions?: string;

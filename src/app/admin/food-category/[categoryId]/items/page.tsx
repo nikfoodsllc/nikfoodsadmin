@@ -527,8 +527,9 @@ export default function CategoryItemsPage() {
     }
   };
 
-  const handleMenuImported = async (hide: boolean, summary: { items: number; days: number }) => {
-    const what = `${summary.items} item${summary.items === 1 ? '' : 's'} on ${summary.days} day${summary.days === 1 ? '' : 's'}`;
+  const handleMenuImported = async (hide: boolean, summary: { items: number; days: number; combos?: number }) => {
+    const combos = summary.combos ? ` (${summary.combos} combo change${summary.combos === 1 ? '' : 's'} saved)` : '';
+    const what = `${summary.items} item${summary.items === 1 ? '' : 's'} on ${summary.days} day${summary.days === 1 ? '' : 's'}${combos}`;
     if (hide) {
       const ok = await setCategoryHidden(true);
       if (!ok) return;

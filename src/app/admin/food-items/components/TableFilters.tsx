@@ -177,6 +177,24 @@ export default function TableFilters({ searchValue, onSearchChange, filters, onF
         </Select>
       </FormControl>
 
+      {/* Combo Slot */}
+      <FormControl size="small" sx={{ minWidth: 160 }}>
+        <InputLabel>Combo Slot</InputLabel>
+        <Select
+          value={filters.comboSlot ?? 'all'}
+          label="Combo Slot"
+          onChange={(e) => onFilterChange('comboSlot', e.target.value as FoodItemFilters['comboSlot'])}
+          sx={selectSx}
+        >
+          <MenuItem value="all">All</MenuItem>
+          <MenuItem value="veg_curry">Veg curry</MenuItem>
+          <MenuItem value="vegetable">Vegetable</MenuItem>
+          <MenuItem value="nonveg">Non-veg dish</MenuItem>
+          <MenuItem value="none">Not in combos</MenuItem>
+          <MenuItem value="not_set">Not set</MenuItem>
+        </Select>
+      </FormControl>
+
       {/* Allergens: items containing one allergen, or items with none */}
       <FormControl size="small" sx={{ minWidth: 160 }}>
         <InputLabel>Allergens</InputLabel>

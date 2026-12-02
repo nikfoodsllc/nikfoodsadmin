@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Autocomplete,
@@ -8,6 +8,7 @@ import {
   Button,
   Checkbox,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -49,7 +50,25 @@ interface DayDraft {
   rows: Array<{ typed: string; itemId: string | null; level: MatchLevel; on: boolean }>;
 }
 
+interface ComboChangeView {
+  key: string;
+  date: string;
+  comboName: string;
+  sectionTitle: string;
+  before: Array<{ label: string; isDefault: boolean }>;
+  after: Array<{ label: string; isDefault: boolean }>;
+  openEarlier: string | null;
+}
+
+interface ComboPlan {
+  changes: ComboChangeView[];
+  stamps: Record<string, string>;
+  notSet: string[];
+}
+
 interface Props {
+  /** admin token, for working out and saving the combo changes */
+  token?: string | null;
   open: boolean;
   onClose: () => void;
   /** every item that can go on the menu */
@@ -62,7 +81,7 @@ interface Props {
   lockedIds: Set<string>;
   categoryName: string;
   categoryHidden: boolean;
-  onApply: (next: Array<{ day: string; items: string[] }>, hide: boolean, summary: { items: number; days: number }) => void;
+  onApply: (next: Array<{ day: string; items: string[] }>, hide: boolean, summary: { items: number; days: number; combos: number }) => void;
 }
 
 const LEVEL_CHIP: Record<MatchLevel, { label: string; bg: string; fg: string }> = {
@@ -74,7 +93,7 @@ const LEVEL_CHIP: Record<MatchLevel, { label: string; bg: string; fg: string }> 
 const EXAMPLE = 'Wednesday (12/03)\nRajma\nJeera Rice\nMethi Aloo\n\nThursday (12/04)\nLangar Wali Daal\nChapati';
 
 /** Menu Builder > Import menu: paste the week's menu from a notes app, check the matches, put them on the days. */
-export default function MenuImportDialog({ open, onClose, items, preferIds, days, value, lockedIds, categoryName, categoryHidden, onApply }: Props) {
+export default function MenuImportDialog({ token, open, onClose, items, preferIds, days, value, lockedIds, categoryName, categoryHidden, onApply }: Props) {
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('sm'));
   const [text, setText] = useState('');
@@ -83,6 +102,12 @@ export default function MenuImportDialog({ open, onClose, items, preferIds, days
   const [mode, setMode] = useState<ImportMode>('replace');
   const [hide, setHide] = useState(true);
   const [readError, setReadError] = useState('');
+  const [comboPlan, setComboPlan] = useState<ComboPlan | null>(null);
+  const [comboOn, setComboOn] = useState<Set<string>>(new Set());
+  const [comboLoading, setComboLoading] = useState(false);
+  const [comboError, setComboError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const planSeq = useRef(0);
 
   const byId = useMemo(() => new Map(items.map((i) => [i._id, i])), [items]);
   const sortedItems = useMemo(() => [...items].sort((a, b) => a.name.localeCompare(b.name)), [items]);
@@ -92,6 +117,9 @@ export default function MenuImportDialog({ open, onClose, items, preferIds, days
     setDrafts(null);
     setOrphans([]);
     setReadError('');
+    setComboPlan(null);
+    setComboOn(new Set());
+    setComboError('');
   };
   const close = () => {
     reset();
@@ -146,9 +174,64 @@ export default function MenuImportDialog({ open, onClose, items, preferIds, days
   const dayWithoutDate = (drafts ?? []).some((d) => !d.date);
   const sameDateTwice = new Set((drafts ?? []).map((d) => d.date).filter(Boolean)).size !== (drafts ?? []).filter((d) => d.date).length;
 
-  const apply = () => {
+  // the combo changes these days would make: worked out on the server from each item's Combo Slot (only the newest answer counts)
+  const planKey = JSON.stringify(assignments.map((a) => [a.date, a.itemIds]));
+  useEffect(() => {
+    if (!drafts || !token) return;
+    const days = JSON.parse(planKey) as Array<[string, string[]]>;
+    if (days.length === 0) {
+      setComboPlan({ changes: [], stamps: {}, notSet: [] });
+      return;
+    }
+    const mine = ++planSeq.current;
+    setComboLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/admin/menu-import/combos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ days: days.map(([date, itemIds]) => ({ date, itemIds })), openDates }),
+        });
+        const json = await res.json();
+        if (mine !== planSeq.current) return;
+        if (!res.ok) throw new Error(json.error || 'Could not work out the combo changes');
+        const plan = json.data as ComboPlan;
+        setComboPlan(plan);
+        setComboOn(new Set(plan.changes.map((c) => c.key)));
+        setComboError('');
+      } catch (error) {
+        if (mine !== planSeq.current) return;
+        setComboPlan(null);
+        setComboError(error instanceof Error ? error.message : 'Could not work out the combo changes');
+      } finally {
+        if (mine === planSeq.current) setComboLoading(false);
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [drafts, planKey, token, openDates]);
+
+  const comboKeys = (comboPlan?.changes ?? []).filter((c) => comboOn.has(c.key)).map((c) => c.key);
+
+  const apply = async () => {
+    if (comboKeys.length > 0) {
+      try {
+        setSaving(true);
+        const res = await fetch('/api/admin/menu-import/combos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ days: assignments.map((a) => ({ date: a.date, itemIds: a.itemIds })), openDates, apply: true, keys: comboKeys, stamps: comboPlan?.stamps ?? {} }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Could not save the combo changes');
+      } catch (error) {
+        setComboError(error instanceof Error ? error.message : 'Could not save the combo changes');
+        setSaving(false);
+        return;
+      }
+      setSaving(false);
+    }
     const next = applyMenuImport(value, assignments, mode, lockedIds);
-    onApply(next, hide && !categoryHidden, { items: pickedCount, days: assignments.length });
+    onApply(next, hide && !categoryHidden, { items: pickedCount, days: assignments.length, combos: comboKeys.length });
     close();
   };
 
@@ -273,6 +356,60 @@ export default function MenuImportDialog({ open, onClose, items, preferIds, days
                 })}
               </Box>
             ))}
+            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: { xs: 1.25, sm: 1.5 }, mb: 1.5 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                <Typography sx={{ fontWeight: 700 }}>Combos</Typography>
+                {comboLoading && <CircularProgress size={14} />}
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                From each item&apos;s Combo Slot: the first veg curry, vegetable and non-veg dish of a day go into that day&apos;s combos, more become extra choices. Ticked changes are saved to the combos when you press the button below.
+              </Typography>
+              {comboError && (
+                <Alert severity="error" sx={{ mb: 1 }}>
+                  {comboError}
+                </Alert>
+              )}
+              {comboPlan && comboPlan.changes.length === 0 && !comboLoading && (
+                <Typography variant="body2" color="text.secondary">
+                  No combo changes.
+                </Typography>
+              )}
+              {(comboPlan?.changes ?? []).map((c) => {
+                const extra = c.after.filter((o) => !o.isDefault).map((o) => o.label);
+                const was = c.before.find((o) => o.isDefault)?.label ?? c.before[0]?.label;
+                return (
+                  <Box key={c.key} sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, py: 0.75, borderTop: '1px solid', borderColor: 'divider', opacity: comboOn.has(c.key) ? 1 : 0.55 }}>
+                    <Checkbox
+                      size="small"
+                      checked={comboOn.has(c.key)}
+                      onChange={(e) => setComboOn((prev) => { const n = new Set(prev); if (e.target.checked) n.add(c.key); else n.delete(c.key); return n; })}
+                      inputProps={{ 'aria-label': `Change ${c.comboName} ${c.sectionTitle}` }}
+                      sx={{ pt: 0.25 }}
+                    />
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                        {formatDateWithDay(c.date)} · {c.comboName}
+                      </Typography>
+                      <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                        {c.sectionTitle}: <strong>{c.after.find((o) => o.isDefault)?.label}</strong>
+                        {was ? <span style={{ color: '#6B7280' }}> (was {was})</span> : null}
+                        {extra.length > 0 ? <span style={{ color: '#6B7280' }}>; also a choice: {extra.join(', ')}</span> : null}
+                      </Typography>
+                      {c.openEarlier && (
+                        <Alert severity="warning" sx={{ mt: 0.5, py: 0 }}>
+                          {formatDateWithDay(c.openEarlier)} is still open for orders: customers ordering this combo for that day will get the new dishes too.
+                        </Alert>
+                      )}
+                    </Box>
+                  </Box>
+                );
+              })}
+              {comboPlan && comboPlan.notSet.length > 0 && (
+                <Typography variant="caption" sx={{ display: 'block', mt: 1, color: '#8A5A00', overflowWrap: 'anywhere' }}>
+                  No Combo Slot yet (left out of the combos): {comboPlan.notSet.join(', ')}. Set it in Food Items.
+                </Typography>
+              )}
+            </Box>
             <RadioGroup value={mode} onChange={(e) => setMode(e.target.value as ImportMode)} sx={{ mt: 0.5 }}>
               <FormControlLabel value="replace" control={<Radio size="small" />} label="Replace what is on these days (locked rows stay)" />
               <FormControlLabel value="add" control={<Radio size="small" />} label="Add to what is already on these days" />
@@ -307,8 +444,8 @@ export default function MenuImportDialog({ open, onClose, items, preferIds, days
             <Button onClick={reset}>Back</Button>
             <Box sx={{ flex: 1 }} />
             <Button onClick={close}>Cancel</Button>
-            <Button variant="contained" onClick={apply} disabled={dayWithoutDate || sameDateTwice || pickedCount === 0}>
-              Put {pickedCount} item{pickedCount === 1 ? '' : 's'} on the menu
+            <Button variant="contained" onClick={apply} disabled={dayWithoutDate || sameDateTwice || pickedCount === 0 || saving || comboLoading}>
+              {saving ? 'Saving…' : `Put ${pickedCount} item${pickedCount === 1 ? '' : 's'} on the menu${comboKeys.length ? ` + ${comboKeys.length} combo change${comboKeys.length === 1 ? '' : 's'}` : ''}`}
             </Button>
           </>
         ) : (
