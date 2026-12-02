@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Paper, Snackbar, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { IconBell, IconSend, IconTrash, IconUserCheck, IconUsers } from '@tabler/icons-react';
+import { IconBell, IconClock, IconSend, IconTrash, IconUserCheck, IconUsers } from '@tabler/icons-react';
 import { useAuth } from '@/contexts/AuthContext';
 import AppCustomersTab from './AppCustomersTab';
 import AppUpdateCard from './AppUpdateCard';
 import OpensSection from './OpensSection';
 import SelectCustomersDialog from './SelectCustomersDialog';
 import { selectedSendNotice } from '@/utils/pickCustomers';
+import { addDays, pacificLocalToIso, pacificText, pacificToday } from '@/utils/communication';
 
 const TITLE_MAX = 40;
 const BODY_MAX = 150;
@@ -31,6 +32,18 @@ interface Campaign {
   failed: number;
   mode: string;
   selected?: boolean;
+  scheduled?: boolean;
+}
+interface Scheduled {
+  _id: string;
+  title: string;
+  body: string;
+  sendAt: string;
+  status: 'scheduled' | 'sending' | 'sent' | 'failed' | 'missed' | 'cancelled';
+  audience: 'all' | 'specific';
+  chosen: number;
+  by: string;
+  error?: string;
 }
 interface Summary {
   mode: 'off' | 'dry' | 'on';
@@ -38,6 +51,7 @@ interface Summary {
   menu: { subscribers: number; subscribersWithApp: number; reachable: number };
   templates: Template[];
   campaigns: Campaign[];
+  scheduled?: { waiting: Scheduled[]; recent: Scheduled[] };
   last7: Array<{ event: string; messages: number; sent: number; failed: number }>;
 }
 
@@ -93,6 +107,9 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
   const [audience, setAudience] = useState<'all' | 'specific'>('all');
   const [chosen, setChosen] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [timing, setTiming] = useState<'now' | 'later'>('now');
+  const [local, setLocal] = useState('');
+  const [cancelId, setCancelId] = useState('');
   const tab = view;
 
   useEffect(() => {
@@ -136,7 +153,34 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
     setBody(t.body);
   };
 
+  const scheduledIso = timing === 'later' ? pacificLocalToIso(local) : null;
+  const timeOk = timing === 'now' || Boolean(scheduledIso && Date.parse(scheduledIso) > Date.now() + 2 * 60_000);
+
+  const schedule = async () => {
+    setBusy(true);
+    const r = await call('scheduled', 'POST', { title, body, sendAt: scheduledIso, ...(audience === 'specific' ? { userIds: chosen } : {}) });
+    setBusy(false);
+    setConfirmSend(false);
+    if (r.ok) {
+      setNotice(`Scheduled for ${pacificText(scheduledIso ?? '')}.`);
+      setTiming('now');
+      setLocal('');
+      void load();
+    } else setNotice(r.json.error || 'Could not schedule');
+  };
+
+  const cancelScheduled = async () => {
+    const id = cancelId;
+    setBusy(true);
+    const r = await call(`scheduled/${id}`, 'DELETE');
+    setBusy(false);
+    setCancelId('');
+    setNotice(r.ok ? 'Cancelled. It will not be sent.' : r.json.error || 'Could not cancel');
+    void load();
+  };
+
   const send = async (again: boolean) => {
+    if (timing === 'later') return schedule();
     setBusy(true);
     const r = await call('send-menu', 'POST', { title, body, ...(audience === 'specific' ? { userIds: chosen } : again ? { confirmAgain: true } : {}) });
     setBusy(false);
@@ -267,6 +311,43 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
           </Box>
         )}
 
+        <Typography sx={{ fontSize: 13, fontWeight: 700, mb: 0.75 }}>When</Typography>
+        <ToggleButtonGroup
+          exclusive
+          fullWidth
+          size="small"
+          color="warning"
+          value={timing}
+          onChange={(_, v: 'now' | 'later' | null) => {
+            if (v) setTiming(v);
+          }}
+          sx={{ mb: 1, maxWidth: 520 }}
+          aria-label="When to send"
+        >
+          <ToggleButton value="now" sx={{ textTransform: 'none', fontWeight: 700, gap: 0.75 }}>
+            <IconSend size={17} /> Send now
+          </ToggleButton>
+          <ToggleButton value="later" sx={{ textTransform: 'none', fontWeight: 700, gap: 0.75 }}>
+            <IconClock size={17} /> Schedule
+          </ToggleButton>
+        </ToggleButtonGroup>
+        {timing === 'later' && (
+          <Box sx={{ mb: 1.5 }}>
+            <TextField label="Send at (Pacific time)" type="datetime-local" size="small" value={local} onChange={(e) => setLocal(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: '100%', maxWidth: 260 }} />
+            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 1 }}>
+              {[['Tomorrow 9 AM', '09:00'], ['Tomorrow 12 PM', '12:00'], ['Tomorrow 5 PM', '17:00']].map(([label, time]) => (
+                <Chip key={time} label={label} size="small" variant="outlined" onClick={() => setLocal(`${addDays(pacificToday(), 1)}T${time}`)} sx={{ fontWeight: 600 }} />
+              ))}
+            </Box>
+            {local && !timeOk && <Typography sx={{ color: '#B91C1C', fontSize: 13, mt: 0.75 }}>Pick a time at least 2 minutes from now.</Typography>}
+            {scheduledIso && timeOk && (
+              <Typography sx={{ color: '#6B7280', fontSize: 13, mt: 0.75 }}>
+                Goes out {pacificText(scheduledIso)} Pacific{audience === 'all' ? ' to everyone who can get it at that time' : ''}.
+              </Typography>
+            )}
+          </Box>
+        )}
+
         <Typography sx={{ fontSize: 13, fontWeight: 700, mb: 0.75 }}>Your saved texts</Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 1.5 }}>
           {data?.templates.map((t) => (
@@ -280,8 +361,8 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
         <Preview title={title} body={body} />
 
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 2 }}>
-          <Button variant="contained" color="warning" startIcon={<IconSend size={18} />} disabled={!textOk || busy || reach === 0 || data?.mode === 'off'} onClick={() => setConfirmSend('first')} sx={{ textTransform: 'none', fontWeight: 700 }}>
-            Send to {reach} customer{reach === 1 ? '' : 's'}
+          <Button variant="contained" color="warning" startIcon={timing === 'later' ? <IconClock size={18} /> : <IconSend size={18} />} disabled={!textOk || busy || reach === 0 || data?.mode === 'off' || !timeOk} onClick={() => setConfirmSend('first')} sx={{ textTransform: 'none', fontWeight: 700 }}>
+            {timing === 'later' ? 'Schedule' : 'Send'} to {reach} customer{reach === 1 ? '' : 's'}
           </Button>
           <Button variant="outlined" color="warning" disabled={!textOk || busy || data?.mode === 'off'} onClick={() => setTestOpen(true)} sx={{ textTransform: 'none', fontWeight: 700 }}>
             Send a test
@@ -303,6 +384,48 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
         {audience === 'all' && reach === 0 && <Typography sx={{ color: '#92400E', fontSize: 13, mt: 1 }}>Nobody can get this yet: it needs a customer who has the app, has notifications allowed, and has menu alerts on.</Typography>}
         {audience === 'specific' && chosen.length === 0 && <Typography sx={{ color: '#92400E', fontSize: 13, mt: 1 }}>Choose at least one customer to send to.</Typography>}
       </Paper>
+
+      {((data?.scheduled?.waiting.length ?? 0) > 0 || (data?.scheduled?.recent.length ?? 0) > 0) && (
+        <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 }, mb: 2.5, borderRadius: 2 }}>
+          <Typography sx={{ fontWeight: 800, fontSize: 18, mb: 0.5 }}>Scheduled</Typography>
+          <Typography sx={{ color: '#6B7280', fontSize: 14, mb: 1 }}>Each goes out within a minute of its time. Cancel one any time before then.</Typography>
+          {data?.scheduled?.waiting.length === 0 && <Typography sx={{ color: '#9CA3AF', fontSize: 14 }}>Nothing waiting.</Typography>}
+          {data?.scheduled?.waiting.map((sc, i) => (
+            <Box key={sc._id} sx={{ py: 1.1, borderTop: i === 0 ? 'none' : '1px solid #F3F4F6', display: 'flex', gap: 1.5, alignItems: 'flex-start', justifyContent: 'space-between' }}>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontSize: 13, fontWeight: 700, color: '#B45309' }}>{pacificText(sc.sendAt)}{sc.status === 'sending' ? ' · sending now' : ''}</Typography>
+                <Typography sx={{ fontWeight: 700, fontSize: 14, wordBreak: 'break-word' }}>{sc.title}</Typography>
+                <Typography sx={{ fontSize: 13, color: '#374151', wordBreak: 'break-word' }}>{sc.body}</Typography>
+                <Typography sx={{ fontSize: 12, color: '#6B7280' }}>
+                  {sc.audience === 'specific' ? `To ${sc.chosen} chosen customer${sc.chosen === 1 ? '' : 's'}` : 'To all customers'}
+                  {sc.by ? ` · ${sc.by}` : ''}
+                </Typography>
+              </Box>
+              {sc.status === 'scheduled' && (
+                <Button size="small" color="error" disabled={busy} onClick={() => setCancelId(sc._id)} sx={{ textTransform: 'none', fontWeight: 700, flexShrink: 0 }}>
+                  Cancel
+                </Button>
+              )}
+            </Box>
+          ))}
+          {(data?.scheduled?.recent.length ?? 0) > 0 && (
+            <>
+              <Typography sx={{ fontSize: 13, fontWeight: 700, mt: 1.5, mb: 0.5, color: '#6B7280' }}>Not sent (last 7 days)</Typography>
+              {data?.scheduled?.recent.map((sc) => (
+                <Box key={sc._id} sx={{ py: 0.75, borderTop: '1px solid #F3F4F6' }}>
+                  <Typography sx={{ fontSize: 13, wordBreak: 'break-word' }}>
+                    <b>{sc.title}</b> · {pacificText(sc.sendAt)}
+                  </Typography>
+                  <Typography sx={{ fontSize: 12, color: sc.status === 'cancelled' ? '#6B7280' : '#B91C1C' }}>
+                    {sc.status === 'cancelled' ? 'Cancelled' : sc.status === 'missed' ? 'Missed' : 'Failed'}
+                    {sc.error ? `: ${sc.error}` : ''}
+                  </Typography>
+                </Box>
+              ))}
+            </>
+          )}
+        </Paper>
+      )}
 
       <AppUpdateCard call={call} mode={data?.mode} onSent={() => void load()} />
 
@@ -336,6 +459,7 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
             <Typography sx={{ fontSize: 12, color: '#6B7280' }}>
               {c.mode === 'dry' ? 'Test run, nothing sent' : `${c.sent} sent${c.failed ? `, ${c.failed} could not be reached` : ''}`}
               {c.selected ? ` · to ${c.audience} chosen customer${c.audience === 1 ? '' : 's'}` : ''}
+              {c.scheduled ? ' · scheduled' : ''}
               {c.by ? ` · ${c.by}` : ''}
             </Typography>
           </Box>
@@ -346,15 +470,21 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
       )}
 
       <Dialog open={confirmSend !== false} onClose={() => setConfirmSend(false)} fullWidth maxWidth="xs">
-        <DialogTitle>{confirmSend === 'again' ? 'Send another?' : `Send to ${reach} customer${reach === 1 ? '' : 's'}?`}</DialogTitle>
+        <DialogTitle>{confirmSend === 'again' ? 'Send another?' : `${timing === 'later' ? 'Schedule' : 'Send'} to ${reach} customer${reach === 1 ? '' : 's'}?`}</DialogTitle>
         <DialogContent>
-          {confirmSend === 'again' ? <DialogContentText sx={{ mb: 1.5 }}>{againMessage}</DialogContentText> : <DialogContentText sx={{ mb: 1.5 }}>This goes to their phones right now and cannot be taken back.</DialogContentText>}
+          {confirmSend === 'again' ? (
+            <DialogContentText sx={{ mb: 1.5 }}>{againMessage}</DialogContentText>
+          ) : timing === 'later' && scheduledIso ? (
+            <DialogContentText sx={{ mb: 1.5 }}>It goes out {pacificText(scheduledIso)} Pacific. You can cancel it under Scheduled until then.</DialogContentText>
+          ) : (
+            <DialogContentText sx={{ mb: 1.5 }}>This goes to their phones right now and cannot be taken back.</DialogContentText>
+          )}
           <Preview title={title} body={body} />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirmSend(false)} sx={{ textTransform: 'none' }}>Cancel</Button>
           <Button variant="contained" color="warning" disabled={busy} onClick={() => send(confirmSend === 'again')} sx={{ textTransform: 'none', fontWeight: 700 }}>
-            {busy ? 'Sending…' : 'Send now'}
+            {timing === 'later' && confirmSend !== 'again' ? (busy ? 'Scheduling…' : 'Schedule') : busy ? 'Sending…' : 'Send now'}
           </Button>
         </DialogActions>
       </Dialog>
@@ -362,6 +492,19 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
       {tab === 'send' && <OpensSection call={call} />}
 
       <SelectCustomersDialog open={pickerOpen} call={call} chosen={chosen} onChange={setChosen} onClose={() => setPickerOpen(false)} />
+
+      <Dialog open={Boolean(cancelId)} onClose={() => setCancelId('')} fullWidth maxWidth="xs">
+        <DialogTitle>Cancel this notification?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>It will not be sent. The text stays in your saved texts if you saved it.</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCancelId('')} sx={{ textTransform: 'none' }}>Keep it</Button>
+          <Button variant="contained" color="error" disabled={busy} onClick={cancelScheduled} sx={{ textTransform: 'none', fontWeight: 700 }}>
+            Cancel it
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={testOpen} onClose={() => setTestOpen(false)} fullWidth maxWidth="xs">
         <DialogTitle>Send a test</DialogTitle>
