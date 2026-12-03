@@ -47,6 +47,7 @@ import { ItemActionsBar } from './CreditControls';
 import AddressEditor from './AddressEditor';
 import OrderTranscript from './OrderTranscript';
 import ItemNoteEditor, { useItemNoteRules } from './ItemNoteEditor';
+import ItemSoftEditor from './ItemSoftEditor';
 import { creditLeft, whyNotCreditable } from '@/utils/storeCredit';
 import { selectionKey, whyNotReschedulable } from '@/utils/orderReschedule';
 import { comboQuantityText } from '@/utils/comboQuantity';
@@ -527,6 +528,16 @@ export default function OrderDetailsDialog({
                               </Box>
                             )}
 
+                            {/* Soft changes (spice level, combo picks at the same price) and who made them */}
+                            <ItemSoftEditor
+                              orderId={order.orderId}
+                              token={token}
+                              line={dayIndex}
+                              item={itemIndex}
+                              data={item as never}
+                              canEdit={Boolean(noteRules?.editable)}
+                              onChanged={async () => { await onOrderChanged?.(); }}
+                            />
                             {/* Special instructions: shown, and editable for items that take them */}
                             <ItemNoteEditor
                               orderId={order.orderId}

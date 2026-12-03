@@ -56,6 +56,8 @@ export interface TranscriptOrder {
   stripeRefunds?: Array<{ amount?: number; at?: string; reason?: string; note?: string }> | null;
   optimo?: { state?: string; at?: When; stops?: Array<{ date?: string }> } | null;
   noteChanges?: Array<{ at: When; by?: Who; admin?: boolean; name?: string; deliveryDate?: string; from?: string; to?: string }> | null;
+  /** order lines; an admin's soft changes (spice level, combo picks) are kept on each line in softEdits */
+  items?: Array<{ deliveryDate?: When; actualDeliveryDate?: When; items?: Array<{ food?: { name?: string } | null; softEdits?: Array<{ at: When; by?: Who; changes?: Array<{ label?: string; from?: string; to?: string }> }> | null }> | null }> | null;
 }
 
 const iso = (v: When): string | null => {
@@ -105,6 +107,7 @@ export function adminIdsIn(order: TranscriptOrder): string[] {
   for (const r of order.reschedules ?? []) fromWho(r.by);
   fromWho(order.rescheduleEmail?.by);
   for (const n of order.noteChanges ?? []) fromWho(n.by);
+  for (const d of order.items ?? []) for (const l of d?.items ?? []) for (const e of l?.softEdits ?? []) fromWho(e.by);
   return [...ids].filter(isObjectId);
 }
 
@@ -197,6 +200,20 @@ export function buildOrderTranscript(order: TranscriptOrder, names: Record<strin
       details: [...(n.from ? [`Before: ${n.from}`] : []), ...(n.to ? [`Now: ${n.to}`] : [])],
       by: who(n.by, names),
     });
+  }
+
+  for (const d of order.items ?? []) {
+    const day = iso(d?.actualDeliveryDate ?? d?.deliveryDate)?.slice(0, 10);
+    for (const l of d?.items ?? []) {
+      for (const e of l?.softEdits ?? []) {
+        add(e.at, {
+          kind: 'note',
+          text: `Item changed: ${l?.food?.name ?? 'Item'}${day ? ` (${dayLabel(day)})` : ''}`,
+          details: (e.changes ?? []).map((c) => `${c.label ?? 'Change'}: ${c.from ?? ''} → ${c.to ?? ''}`),
+          by: who(e.by, names),
+        });
+      }
+    }
   }
 
   const history = order.statusHistory ?? [];
