@@ -36,6 +36,7 @@ interface FoodItem {
   splitSticker?: 'yes' | 'no';
   heatingInstructions?: string;
   chefsPick?: boolean;
+  upsell?: boolean;
   allowInstructions?: boolean;
   allergens?: string[];
   stock?: { limit: number | null; ordered: number; soldOut: boolean; unit?: string; level?: string };

@@ -264,6 +264,8 @@ const foodItemSchema = z.object({
   comboSlot: z.enum(['veg_curry', 'vegetable', 'nonveg', 'none']).nullish(),
   // Chef's Pick: true = shown in the mobile app's Chef's Pick row; left out on update = leave as it is
   chefsPick: z.boolean().optional(),
+  // Upsell: true = suggested to customers before checkout (website and app); left out on update = leave as it is
+  upsell: z.boolean().optional(),
   allergens: z.array(z.string()).optional(),
   // Special instructions box for customers: true = on; left out on update = leave as it is (a new item starts with it off)
   allowInstructions: z.boolean().optional(),
@@ -387,6 +389,7 @@ interface FoodItem {
   recipeLines?: RecipeLine[];
   heatingInstructions?: string;
   chefsPick?: boolean;
+  upsell?: boolean;
   allergens?: string[];
   allowInstructions?: boolean;
   stockThreshold?: number | null;
@@ -844,6 +847,7 @@ export async function POST(request: NextRequest) {
       // a new item is on the Stickers sheet unless it was created with Sticker = No
       sticker: isStickerFlag(data.sticker) ? data.sticker : 'yes',
       chefsPick: data.chefsPick === true,
+      upsell: data.upsell === true,
       ...(cleanHeatingInstruction(data.heatingInstructions) ? { heatingInstructions: cleanHeatingInstruction(data.heatingInstructions) as string } : {}),
       allergens: cleanAllergens(data.allergens),
       allowInstructions: data.allowInstructions === true,
@@ -1083,6 +1087,7 @@ const updateData: Partial<FoodItem> = {
   ...(data.itemType !== 'combo' && data.comboSlot ? { comboSlot: data.comboSlot } : {}),
   ...(isStickerFlag(data.sticker) ? { sticker: data.sticker } : {}),
   ...(typeof data.chefsPick === 'boolean' ? { chefsPick: data.chefsPick } : {}),
+  ...(typeof data.upsell === 'boolean' ? { upsell: data.upsell } : {}),
   ...(cleanHeatingInstruction(data.heatingInstructions) ? { heatingInstructions: cleanHeatingInstruction(data.heatingInstructions) as string } : {}),
   // sent = the new list (empty = none); left out = leave as it is
   ...(Array.isArray(data.allergens) ? { allergens: cleanAllergens(data.allergens) } : {}),
