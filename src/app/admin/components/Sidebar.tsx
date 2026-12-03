@@ -116,8 +116,12 @@ const adminNavItems: NavItem[] = [
       { title: 'Menu Builder', href: '/admin/menu-builder', icon: IconListDetails },
       { title: 'Menu Item Sequence', href: '/admin/menu-item-sequence', icon: IconSortDescending },
       { title: 'Recipe Items', href: '/admin/recipe-items', icon: IconSoup },
-      { title: 'Purchase Planner', href: '/admin/purchase-planner', icon: IconReceipt2 },
     ],
+  },
+  {
+    title: 'Purchase Planner',
+    href: '/admin/purchase-planner',
+    icon: IconReceipt2,
   },
   {
     title: 'User Administration',
