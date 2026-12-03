@@ -21,10 +21,11 @@ import {
   InputAdornment,
   IconButton,
 } from '@mui/material';
-import { IconSearch, IconX, IconChevronDown, IconChevronRight, IconCirclePlus, IconGripVertical, IconClipboardText } from '@tabler/icons-react';
+import { IconSearch, IconX, IconChevronDown, IconChevronRight, IconCirclePlus, IconGripVertical, IconClipboardText, IconEdit } from '@tabler/icons-react';
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Snackbar } from '@mui/material';
 import AddToCombosDialog from '@/app/admin/food-items/components/AddToCombosDialog';
+import FoodItemEditDialog, { type EditableItem } from '@/app/admin/food-items/components/FoodItemEditDialog';
 import MenuImportDialog from './MenuImportDialog';
 import { comboPartIds, type FamilyItem } from '@/utils/comboFamily';
 import { reorderGroupInDay, setItemOnDays, weekState } from '@/utils/dayWiseSelection';
@@ -109,6 +110,9 @@ export default function DayWiseItemSelector({
   const [comboTarget, setComboTarget] = useState<{ _id: string; name: string } | null>(null);
   const [comboNote, setComboNote] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+  // Picked for each day: the item opened with the pencil (the Food Items edit dialog); a save reloads the items
+  const [editTarget, setEditTarget] = useState<EditableItem | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Fetch food items and sub-categories on component mount
   useEffect(() => {
@@ -164,7 +168,7 @@ export default function DayWiseItemSelector({
     };
 
     fetchFoodItems();
-  }, [token, isAuthenticated, categoryId]);
+  }, [token, isAuthenticated, categoryId, reloadKey]);
 
   // Create date labels array for display
 const allDateLabels = useMemo(() => {
@@ -973,6 +977,32 @@ const allDateLabels = useMemo(() => {
                                           );
                                         })()}
                                       </Box>
+                                      {!disabled && (
+                                        <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, alignSelf: 'flex-start', mt: -0.25 }}>
+                                          {foodItemById.get(item._id)?.itemType !== 'combo' && (
+                                            <Tooltip title="Add to combos">
+                                              <IconButton size="small" aria-label={`Add ${item.name} to combos`} onClick={() => setComboTarget({ _id: item._id, name: item.name })} sx={{ p: 0.5, color: '#059669', '&:hover': { backgroundColor: '#D1FAE5' } }}>
+                                                <IconCirclePlus size={16} />
+                                              </IconButton>
+                                            </Tooltip>
+                                          )}
+                                          <Tooltip title="Edit item">
+                                            <IconButton
+                                              size="small"
+                                              aria-label={`Edit ${item.name}`}
+                                              onClick={() => { const full = foodItemById.get(item._id); if (full) setEditTarget(full as unknown as EditableItem); }}
+                                              sx={{ p: 0.5, color: '#4F8CFF', '&:hover': { backgroundColor: '#E6F0FF' } }}
+                                            >
+                                              <IconEdit size={16} />
+                                            </IconButton>
+                                          </Tooltip>
+                                          <Tooltip title="Remove from this day">
+                                            <IconButton size="small" aria-label={`Remove ${item.name} from ${dateInfo.displayLabel}`} onClick={() => handleItemToggle(dayIndex, item._id)} sx={{ p: 0.5, color: '#EF4444', '&:hover': { backgroundColor: '#FEE2E2' } }}>
+                                              <IconX size={16} />
+                                            </IconButton>
+                                          </Tooltip>
+                                        </Box>
+                                      )}
                                     </Box>
                                   )}
                                 </Draggable>
@@ -999,7 +1029,14 @@ const allDateLabels = useMemo(() => {
           Swipe horizontally to see all dates
         </Typography>
       </Box>
-      <AddToCombosDialog open={Boolean(comboTarget)} item={comboTarget} token={token} onClose={() => setComboTarget(null)} onSaved={(m) => setComboNote(m)} />
+      <AddToCombosDialog open={Boolean(comboTarget)} item={comboTarget} token={token} onClose={() => setComboTarget(null)} onSaved={(m) => { setComboNote(m); setReloadKey((k) => k + 1); }} />
+      <FoodItemEditDialog
+        item={editTarget}
+        token={token}
+        onClose={() => setEditTarget(null)}
+        onSaved={(m) => { setComboNote(m); setReloadKey((k) => k + 1); }}
+        onError={(m) => setComboNote(m)}
+      />
       {onMenuImported && (
         <MenuImportDialog
           token={token}
