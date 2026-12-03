@@ -2,7 +2,7 @@
 
 import { CSSProperties, ReactNode, TransitionEventHandler, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Box, Chip, IconButton, ListItemIcon, Menu, MenuItem, Typography } from '@mui/material';
+import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import {
   IconDotsVertical,
   IconEdit,
@@ -112,6 +112,7 @@ function CategoryEntry({
 }: { category: FoodCategory; isTop: boolean; handle: ReactNode } & Pick<CategoryTableProps, 'onEdit' | 'onDelete' | 'onToggleAvailable' | 'onItemSequence'>) {
   const router = useRouter();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [confirmHide, setConfirmHide] = useState(false);
   const count = itemCountOf(category);
   const close = () => setAnchor(null);
   const manageItems = () => router.push(`/admin/food-category/${category._id?.toString()}/items`);
@@ -174,9 +175,31 @@ function CategoryEntry({
         }}
       />
       {countChip}
-      {category.isDraft && (
-        <Chip size="small" label="Unavailable" sx={{ height: 20, fontSize: 11, bgcolor: '#FEE2E2', color: '#B91C1C', fontWeight: 700 }} />
-      )}
+      <Tooltip title={category.isDraft ? 'Hidden from customers. Click to make it available.' : 'Customers can see it. Click to make it unavailable.'}>
+        <Chip
+          size="small"
+          clickable
+          role="switch"
+          aria-checked={!category.isDraft}
+          aria-label={`${category.name}: ${category.isDraft ? 'unavailable' : 'available'}`}
+          icon={category.isDraft ? <IconEyeOff size={13} /> : <IconEye size={13} />}
+          label={category.isDraft ? 'Unavailable' : 'Available'}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (category.isDraft) onToggleAvailable(category);
+            else setConfirmHide(true);
+          }}
+          sx={{
+            height: 20,
+            fontSize: 11,
+            fontWeight: 700,
+            bgcolor: category.isDraft ? '#FEE2E2' : '#DCFCE7',
+            color: category.isDraft ? '#B91C1C' : '#166534',
+            '& .MuiChip-icon': { color: 'inherit', ml: '5px', mr: '-3px' },
+            '&:hover': { bgcolor: category.isDraft ? '#FECACA' : '#BBF7D0' },
+          }}
+        />
+      </Tooltip>
     </Box>
   );
 
@@ -319,18 +342,6 @@ function CategoryEntry({
         <MenuItem
           onClick={() => {
             close();
-            onToggleAvailable(category);
-          }}
-          sx={{ gap: 1.5 }}
-        >
-          <ListItemIcon>
-            {category.isDraft ? <IconEye size={18} /> : <IconEyeOff size={18} />}
-          </ListItemIcon>
-          {category.isDraft ? 'Make available' : 'Make unavailable'}
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            close();
             onDelete(category);
           }}
           sx={{ gap: 1.5, color: '#FF7675' }}
@@ -341,6 +352,26 @@ function CategoryEntry({
           Delete
         </MenuItem>
       </Menu>
+      <Dialog open={confirmHide} onClose={() => setConfirmHide(false)} onClick={(e) => e.stopPropagation()} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Hide {category.name} from customers?</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 14 }}>Its items stop showing on the website and app until you make it available again.</Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setConfirmHide(false)} sx={{ textTransform: 'none' }}>Cancel</Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => {
+              setConfirmHide(false);
+              onToggleAvailable(category);
+            }}
+            sx={{ textTransform: 'none', fontWeight: 700 }}
+          >
+            Make unavailable
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
