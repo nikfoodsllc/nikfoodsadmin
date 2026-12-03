@@ -33,6 +33,8 @@ export default function FoodItemEditDialog({ item, token, onClose, onSaved, onEr
   const [subCategories, setSubCategories] = useState<SubCategoryOption[]>([]);
   const [allFoodItems, setAllFoodItems] = useState<Array<{ _id: string; name: string; itemType: 'simple' | 'portions' | 'combo' }>>([]);
   const [saving, setSaving] = useState(false);
+  // the dialog opens once what it needs is loaded (saving earlier would miss the item's sub-categories)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const open = !!item;
   const isCombo = item?.itemType === 'combo';
 
@@ -40,18 +42,24 @@ export default function FoodItemEditDialog({ item, token, onClose, onSaved, onEr
     if (!open || !token) return;
     let cancelled = false;
     const headers = { Authorization: `Bearer ${token}` };
-    fetch('/api/admin/food-category', { headers })
-      .then((r) => r.json())
-      .then((d) => { if (!cancelled) setSubCategories(buildSubCategoryOptions((d.data?.items || []) as RawCategory[])); })
-      .catch(() => {});
-    if (isCombo) {
-      fetch('/api/admin/food-items?limit=1000', { headers })
-        .then((r) => r.json())
-        .then((d) => { if (!cancelled) setAllFoodItems(d.data?.items || []); })
-        .catch(() => {});
-    }
+    const id = item?._id ?? null;
+    (async () => {
+      try {
+        const [cats, all] = await Promise.all([
+          fetch('/api/admin/food-category', { headers }).then((r) => r.json()),
+          isCombo ? fetch('/api/admin/food-items?limit=1000', { headers }).then((r) => r.json()) : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+        setSubCategories(buildSubCategoryOptions((cats.data?.items || []) as RawCategory[]));
+        if (all) setAllFoodItems(all.data?.items || []);
+        setLoadedFor(id);
+      } catch {
+        if (!cancelled) { onError('Could not open the item. Try again.'); onClose(); }
+      }
+    })();
     return () => { cancelled = true; };
-  }, [open, token, isCombo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, token, isCombo, item?._id]);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const save = async (data: any, imageFile: File | null) => {
@@ -67,7 +75,7 @@ export default function FoodItemEditDialog({ item, token, onClose, onSaved, onEr
     }
   };
 
-  if (!item) return null;
+  if (!item || loadedFor !== item._id) return null;
   // each dialog has its own item type; the list item carries every field they read
   const asAny = item as never;
   if (item.itemType === 'combo') {
