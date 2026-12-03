@@ -45,8 +45,7 @@ import { DEFAULT_FOOD_ITEM_FILTERS, FoodItemFilters, buildCategoryTree, foodItem
 import TablePagination from './TablePagination';
 import { usePageSize } from '@/hooks/usePageSize';
 import { PageSize, pageSizeToLimit, totalPagesFor } from '@/utils/pageSize';
-import { uploadToCloudinary } from '@/lib/cloudinary';
-import { DraftPhoto, SavedImage, imagesForSave, storedPhotoUrl } from '@/utils/itemImages';
+import { saveFoodItem, type FoodItemFormData } from '../utils/saveFoodItem';
 import {
   buildSubCategoryOptions,
   CategoryLookup,
@@ -175,39 +174,6 @@ interface ComboFoodItem {
 }
 
 type BulkField = 'available' | 'veg' | 'chefsPick' | 'allowInstructions' | 'preparation' | 'comboSlot' | 'allergens' | 'sticker' | 'splitSticker' | 'heating';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type FoodItemFormData = any;
-
-function buildFoodItemSavePayload(
-  data: FoodItemFormData,
-  imageUrl: string,
-  publicId: string
-): Record<string, unknown> {
-  const payload: Record<string, unknown> = {
-    ...data,
-    url: imageUrl,
-    public_id: publicId,
-  };
-
-  if (data.itemType === 'portions') {
-    delete payload.price;
-
-    const pp = data.portionPrices;
-
-    if (Array.isArray(pp)) {
-      payload.portionPrices = pp.map((p: unknown) => {
-        const n = Number(p);
-        return Number.isFinite(n) && n >= 0 ? n : 0;
-      });
-    }
-  } else {
-    const n = Number(data.price);
-    payload.price = Number.isFinite(n) && n >= 0 ? n : 0;
-  }
-
-  return payload;
-}
 
 export default function FoodItemsPage() {
   const { token, loading: authLoading, isAuthenticated, logout } = useAuth();
@@ -749,54 +715,7 @@ export default function FoodItemsPage() {
     try {
       setDialogLoading(true);
 
-      // the photos of the form, main photo first: new ones upload now (one after the other), saved ones stay as they are
-      const photos: DraftPhoto[] = Array.isArray(data.photos) ? data.photos : [];
-      const uploaded = new Map<string, SavedImage>();
-      for (const photo of photos) {
-        if (!photo.file) continue;
-        const result = await uploadToCloudinary(photo.file);
-        // a HEIC upload is stored with a .jpg address so every browser can show it
-        uploaded.set(photo.key, { url: storedPhotoUrl(result.secure_url, result.format), public_id: result.public_id });
-      }
-      let images = imagesForSave(photos, uploaded);
-      // older callers (the category quick-create) still pass a single image file
-      if (images.length === 0 && imageFile) {
-        const result = await uploadToCloudinary(imageFile);
-        images = [{ url: storedPhotoUrl(result.secure_url, result.format), public_id: result.public_id }];
-      }
-      if (images.length === 0 && data.url) images = [{ url: data.url, ...(data.public_id ? { public_id: data.public_id } : {}) }];
-
-      const imageUrl = images[0]?.url ?? '';
-      const publicId = images[0]?.public_id ?? '';
-
-      const requestData = buildFoodItemSavePayload(
-        data,
-        imageUrl,
-        publicId
-      );
-      delete requestData.photos;
-      requestData.images = images;
-
-      const isEdit = !!data._id;
-
-      const response = await fetch('/api/admin/food-items', {
-        method: isEdit ? 'PUT' : 'POST',
-
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-
-        body: JSON.stringify(requestData),
-      });
-
-      const responseData = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          responseData.error || 'Failed to save item'
-        );
-      }
+      const isEdit = await saveFoodItem(data, imageFile, token);
 
       showSnackbar(
         isEdit
