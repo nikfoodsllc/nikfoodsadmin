@@ -282,8 +282,9 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         <Box
           sx={{
             position: 'relative',
-            width: 104,
-            height: 34,
+            // fills most of the 64px header (the logo is 2.5:1 with a little empty space around it, so it is about 140 px wide here)
+            width: 180,
+            height: 56,
             cursor: 'pointer',
           }}
           onClick={() => handleNavigation('/admin')}
@@ -292,7 +293,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
             src="/images/logo.png"
             alt="Nikfoods Logo"
             fill
-            style={{ objectFit: 'contain' }}
+            style={{ objectFit: 'contain', objectPosition: 'left center' }}
             priority
           />
         </Box>
