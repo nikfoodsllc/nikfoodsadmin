@@ -48,14 +48,14 @@ const formatDate = (iso: string) =>
 const cell = { py: 1, px: 1.25, fontSize: 14, borderBottom: '1px solid #F1F1F1', verticalAlign: 'top' } as const;
 const head = { ...cell, fontSize: 12, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.03em', bgcolor: '#FAFAF9' } as const;
 
-function Table({ headers, align, children }: { headers: string[]; align?: ('left' | 'right')[]; children: React.ReactNode }) {
+function Table({ headers, align, phoneHidden, children }: { headers: string[]; align?: ('left' | 'right')[]; phoneHidden?: number[]; children: React.ReactNode }) {
   return (
     <Paper variant="outlined" sx={{ borderRadius: 2, overflowX: 'auto' }}>
       <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr>
             {headers.map((h, i) => (
-              <Box component="th" key={h} sx={{ ...head, textAlign: align?.[i] ?? 'left' }}>{h}</Box>
+              <Box component="th" key={h} sx={{ ...head, textAlign: align?.[i] ?? 'left', ...(phoneHidden?.includes(i) ? { display: { xs: 'none', sm: 'table-cell' } } : {}) }}>{h}</Box>
             ))}
           </tr>
         </thead>
@@ -68,6 +68,9 @@ function Table({ headers, align, children }: { headers: string[]; align?: ('left
 const Td = ({ children, right, sx }: { children: React.ReactNode; right?: boolean; sx?: object }) => (
   <Box component="td" sx={{ ...cell, textAlign: right ? 'right' : 'left', ...sx }}>{children}</Box>
 );
+
+const diffText = (d: number | null) => (d === null ? '–' : d === 0 ? 'Same' : d > 0 ? `+${formatMoney(d)}` : `−${formatMoney(-d)}`);
+const diffColor = (standing: 'cheapest' | 'pricier' | 'only') => (standing === 'pricier' ? '#B91C1C' : standing === 'cheapest' ? '#166534' : '#9CA3AF');
 
 const Empty = ({ text }: { text: string }) => (
   <Paper variant="outlined" sx={{ p: 3, borderRadius: 2, textAlign: 'center', color: '#6B7280', fontSize: 14 }}>{text}</Paper>
@@ -278,11 +281,14 @@ export default function PurchasePlannerPage() {
         <Typography sx={{ fontSize: 13.5, color: '#6B7280', mb: 1 }}>
           {cheaper === 0 ? `${pickedVendor} has the lowest price on every item that others also sell.` : `${cheaper} of ${rows.length} item${rows.length === 1 ? '' : 's'} cost less somewhere else.`}
         </Typography>
-        <Table headers={['Item', pickedVendor, 'Other vendors', 'Difference']} align={['left', 'right', 'left', 'right']}>
+        <Table headers={['Item', pickedVendor, 'Other vendors', 'Difference']} align={['left', 'right', 'left', 'right']} phoneHidden={[3]}>
           {rows.map((r) => (
             <Box component="tr" key={r.item} sx={{ bgcolor: r.standing === 'pricier' ? '#FEF2F2' : r.standing === 'cheapest' ? '#F0FDF4' : undefined }}>
               <Td sx={{ fontWeight: 700 }}>{r.item}</Td>
-              <Td right sx={{ fontWeight: 700 }}>{formatMoney(r.mine.price)}</Td>
+              <Td right sx={{ fontWeight: 700 }}>
+                {formatMoney(r.mine.price)}
+                <Box sx={{ display: { xs: 'block', sm: 'none' }, fontSize: 12.5, whiteSpace: 'nowrap', color: diffColor(r.standing) }}>{diffText(r.difference)}</Box>
+              </Td>
               <Td>
                 {r.others.length === 0
                   ? <Box component="span" sx={{ color: '#9CA3AF' }}>Only this vendor</Box>
@@ -292,9 +298,7 @@ export default function PurchasePlannerPage() {
                     </Box>
                   ))}
               </Td>
-              <Td right sx={{ whiteSpace: 'nowrap', fontWeight: 700, color: r.standing === 'pricier' ? '#B91C1C' : r.standing === 'cheapest' ? '#166534' : '#9CA3AF' }}>
-                {r.difference === null ? '–' : r.difference === 0 ? 'Same' : r.difference > 0 ? `+${formatMoney(r.difference)}` : `−${formatMoney(-r.difference)}`}
-              </Td>
+              <Td right sx={{ whiteSpace: 'nowrap', fontWeight: 700, color: diffColor(r.standing), display: { xs: 'none', sm: 'table-cell' } }}>{diffText(r.difference)}</Td>
             </Box>
           ))}
         </Table>
@@ -338,10 +342,10 @@ export default function PurchasePlannerPage() {
         </Box>
       ) : (
         <>
-          <Tabs value={view} onChange={(_, v) => setView(v)} variant="scrollable" allowScrollButtonsMobile sx={{ mb: 1.5, borderBottom: '1px solid #E5E7EB', '& .MuiTab-root': { textTransform: 'none', fontWeight: 700 } }}>
-            <Tab value="item" label="Item across vendors" />
-            <Tab value="vendor" label="Vendor's items" />
-            <Tab value="compare" label="Compare vendor" />
+          <Tabs value={view} onChange={(_, v) => setView(v)} variant="fullWidth" sx={{ mb: 1.5, borderBottom: '1px solid #E5E7EB', '& .MuiTab-root': { textTransform: 'none', fontWeight: 700 } }}>
+            <Tab value="item" label="By item" />
+            <Tab value="vendor" label="By vendor" />
+            <Tab value="compare" label="Compare" />
           </Tabs>
           {view === 'item' && (
             <>
