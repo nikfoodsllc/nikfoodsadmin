@@ -23,6 +23,9 @@ interface OrderFiltersProps {
   onOptimoChange: (value: string) => void;
   onChannelChange: (value: string) => void;
   onRescheduledChange: (value: string) => void;
+  /** items added on the checkout upsell screen: all / yes / no */
+  selectedUpsell?: string;
+  onUpsellChange?: (value: string) => void;
   onStartDateChange: (value: string) => void;
   onEndDateChange: (value: string) => void;
   onSortByChange: (value: string) => void;
@@ -47,6 +50,8 @@ export default function OrderFilters({
   onOptimoChange,
   onChannelChange,
   onRescheduledChange,
+  selectedUpsell = 'all',
+  onUpsellChange,
   onStartDateChange,
   onEndDateChange,
   onSortByChange,
@@ -60,6 +65,7 @@ export default function OrderFilters({
     selectedOptimo !== 'all' ||
     selectedChannel !== 'all' ||
     selectedRescheduled !== 'all' ||
+    selectedUpsell !== 'all' ||
     startDate ||
     endDate ||
     sortBy !== 'date_desc';
@@ -236,6 +242,18 @@ export default function OrderFilters({
             <MenuItem value="no">Not rescheduled</MenuItem>
           </Select>
         </FormControl>
+
+        {/* Upsell Filter (an item was added on the checkout "Room for one more?" screen) */}
+        {onUpsellChange && (
+          <FormControl size="small" sx={{ minWidth: 150 }}>
+            <InputLabel>Upsell</InputLabel>
+            <Select value={selectedUpsell} label="Upsell" onChange={(e) => onUpsellChange(e.target.value)} sx={{ backgroundColor: '#fff' }}>
+              <MenuItem value="all">All</MenuItem>
+              <MenuItem value="yes">Has upsell items</MenuItem>
+              <MenuItem value="no">No upsell items</MenuItem>
+            </Select>
+          </FormControl>
+        )}
 
         {/* Start Date */}
         <TextField
