@@ -48,6 +48,7 @@ import AddressEditor from './AddressEditor';
 import OrderTranscript from './OrderTranscript';
 import ItemNoteEditor, { useItemNoteRules } from './ItemNoteEditor';
 import ItemSoftEditor from './ItemSoftEditor';
+import { isUpsellLine } from '@/utils/upsellOrders';
 import { creditLeft, whyNotCreditable } from '@/utils/storeCredit';
 import { selectionKey, whyNotReschedulable } from '@/utils/orderReschedule';
 import { comboQuantityText } from '@/utils/comboQuantity';
@@ -457,6 +458,11 @@ export default function OrderDetailsDialog({
                                 <Typography variant="body2" sx={{ fontWeight: 500 }}>
                                   {item.food.name}
                                 </Typography>
+                                {isUpsellLine(item) && (
+                                  <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', mt: 0.25, mr: 1, px: 1, py: '1px', borderRadius: '999px', backgroundColor: '#DCFCE7', color: '#166534', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                    Added from upsell
+                                  </Box>
+                                )}
                                 {item.originalDeliveryDate && item.originalDeliveryDate !== (dayOrder.actualDeliveryDate ? String(dayOrder.actualDeliveryDate).slice(0, 10) : String(dayOrder.deliveryDate).slice(0, 10)) && (
                                   <Typography variant="caption" sx={{ color: '#B45309', fontWeight: 600 }}>
                                     Moved from {shortDate(item.originalDeliveryDate)}
