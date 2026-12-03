@@ -64,3 +64,16 @@ describe('buildOrderTranscript', () => {
     expect(adminIdsIn({ noteChanges: [{ at: null, by: '0123456789abcdef01234567' }] })).toEqual(['0123456789abcdef01234567']);
   });
 });
+
+describe('soft item changes', () => {
+  it('lists a spice change with who made it', () => {
+    const events = buildOrderTranscript(
+      { items: [{ deliveryDate: '2026-12-04', items: [{ food: { name: 'Butter Chicken' }, softEdits: [{ at: '2026-12-03T16:00:00Z', by: { id: 'x', name: 'Kunal' }, changes: [{ label: 'Spice', from: 'Normal', to: 'Mild (Kid Friendly)' }] }] }] }] } as never,
+      {},
+    );
+    const e = events.find((x) => x.text.startsWith('Item changed'));
+    expect(e?.text).toBe('Item changed: Butter Chicken (Fri, Dec 4)');
+    expect(e?.details).toEqual(['Spice: Normal → Mild (Kid Friendly)']);
+    expect(e?.by).toBe('Kunal');
+  });
+});
