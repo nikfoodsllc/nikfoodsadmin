@@ -26,12 +26,14 @@ import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   NAME_MAX,
+  cleanName,
   distinctNames,
   formatMoney,
   historyOf,
   itemAcrossVendors,
   latestPrices,
   lowestPerItem,
+  nameKey,
   parsePrice,
   vendorComparison,
   vendorItems,
@@ -75,6 +77,68 @@ const diffColor = (standing: 'cheapest' | 'pricier' | 'only') => (standing === '
 const Empty = ({ text }: { text: string }) => (
   <Paper variant="outlined" sx={{ p: 3, borderRadius: 2, textAlign: 'center', color: '#6B7280', fontSize: 14 }}>{text}</Paper>
 );
+
+interface PickOption {
+  name: string;
+  isNew: boolean;
+}
+
+/**
+ * Item / vendor box: opens the list of saved names on click, typing narrows it, and a name that is not in the list
+ * can be added ("+ Add new vendor ..."). Capitals and spaces do not make a new name: "costco" picks "Costco".
+ */
+function NamePicker({ label, value, onChange, options, placeholder, noun }: { label: string; value: string; onChange: (v: string) => void; options: string[]; placeholder: string; noun: string }) {
+  const typed = cleanName(value);
+  const exact = options.find((o) => nameKey(o) === nameKey(typed));
+  const all: PickOption[] = options.map((name) => ({ name, isNew: false }));
+  return (
+    <Autocomplete<PickOption, false, false, true>
+      freeSolo
+      openOnFocus
+      forcePopupIcon
+      autoHighlight
+      options={all}
+      value={exact ? { name: exact, isNew: false } : typed ? { name: typed, isNew: true } : null}
+      inputValue={value}
+      onInputChange={(_, v, reason) => {
+        if (reason !== 'reset') onChange(v);
+      }}
+      onChange={(_, v) => onChange(typeof v === 'string' ? v : v?.name ?? '')}
+      getOptionLabel={(o) => (typeof o === 'string' ? o : o.name)}
+      isOptionEqualToValue={(o, v) => nameKey(o.name) === nameKey(v.name)}
+      filterOptions={(list) => {
+        // the box already holds a saved name: show the whole list so another one can be picked
+        const shown = exact ? list : list.filter((o) => nameKey(o.name).includes(nameKey(typed)));
+        return typed && !exact ? [...shown, { name: typed, isNew: true }] : shown;
+      }}
+      renderOption={(props, o) => {
+        const { key, ...rest } = props as typeof props & { key: string };
+        return (
+          <li key={`${o.isNew ? 'new-' : ''}${key}`} {...rest}>
+            {o.isNew ? (
+              <Box component="span" sx={{ color: '#1D4ED8', fontWeight: 700 }}>+ Add new {noun} &ldquo;{o.name}&rdquo;</Box>
+            ) : (
+              o.name
+            )}
+          </li>
+        );
+      }}
+      noOptionsText={`No ${noun}s yet. Type a name to add one.`}
+      sx={{ flex: '1 1 200px', minWidth: 0 }}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label={label}
+          size="small"
+          placeholder={placeholder}
+          inputProps={{ ...params.inputProps, maxLength: NAME_MAX }}
+          helperText={typed.length >= 2 && !exact ? `New ${noun}` : ' '}
+          FormHelperTextProps={{ sx: { color: '#1D4ED8', fontWeight: 600, mx: 0.5, mt: 0.25 } }}
+        />
+      )}
+    />
+  );
+}
 
 /**
  * Purchase Planner: write down what an item costs at a vendor (the date is saved by itself), then look prices up
@@ -129,7 +193,12 @@ export default function PurchasePlannerPage() {
       const res = await fetch(API, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item, vendor, price }),
+        // an existing name typed with other capitals/spaces is saved with the saved spelling
+        body: JSON.stringify({
+          item: itemNames.find((n) => nameKey(n) === nameKey(item)) ?? item,
+          vendor: vendorNames.find((n) => nameKey(n) === nameKey(vendor)) ?? vendor,
+          price,
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Could not save.');
@@ -170,17 +239,8 @@ export default function PurchasePlannerPage() {
     );
   }
 
-  const nameBox = (label: string, value: string, set: (v: string) => void, options: string[], placeholder: string) => (
-    <Autocomplete
-      freeSolo
-      options={options}
-      inputValue={value}
-      onInputChange={(_, v) => set(v)}
-      sx={{ flex: '1 1 200px', minWidth: 0 }}
-      renderInput={(params) => (
-        <TextField {...params} label={label} size="small" placeholder={placeholder} inputProps={{ ...params.inputProps, maxLength: NAME_MAX }} />
-      )}
-    />
+  const nameBox = (label: string, value: string, set: (v: string) => void, options: string[], placeholder: string, noun: string) => (
+    <NamePicker label={label} value={value} onChange={set} options={options} placeholder={placeholder} noun={noun} />
   );
 
   const history = (list: PurchaseEntry[], title: string) =>
@@ -315,8 +375,8 @@ export default function PurchasePlannerPage() {
 
       <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 2 }}>
         <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-          {nameBox('Item', item, setItem, itemNames, 'For example: Paneer 5lb')}
-          {nameBox('Vendor', vendor, setVendor, vendorNames, 'For example: Costco')}
+          {nameBox('Item', item, setItem, itemNames, 'Choose or type a new item', 'item')}
+          {nameBox('Vendor', vendor, setVendor, vendorNames, 'Choose or type a new vendor', 'vendor')}
           <TextField
             label="Price"
             size="small"
