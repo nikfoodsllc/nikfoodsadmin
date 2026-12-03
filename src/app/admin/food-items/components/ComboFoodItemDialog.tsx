@@ -27,6 +27,7 @@ import {
 } from '@mui/material';
 import { StickerFlag } from '@/utils/stickerFlag';
 import ChefsPickField from './ChefsPickField';
+import UpsellField from './UpsellField';
 import AllergensField from './AllergensField';
 import ToggleRow from './ToggleRow';
 import InstructionsField from './InstructionsField';
@@ -96,6 +97,7 @@ interface ComboFoodItem {
   splitSticker?: StickerFlag | null; // 'yes' = one sticker per box on the Stickers sheet; null/missing = not set yet
   sticker?: StickerFlag | null; // 'yes' = on the Stickers sheet; null/missing = not set yet
   chefsPick?: boolean; // true = shown in the mobile app's Chef's Pick row
+  upsell?: boolean; // true = suggested before checkout (website and app)
   allergens?: string[]; // keys from utils/allergens.ts; none ticked = no allergens
   allowInstructions?: boolean; // true = customers get a Special instructions box for this item
   stockThreshold?: number | null; // order limit (inventory); null / missing = no limit
@@ -491,6 +493,7 @@ export default function ComboFoodItemDialog({
 
           <AllergensField value={formData.allergens} onChange={(value) => setFormData((prev) => ({ ...prev, allergens: value }))} disabled={loading} />
           <ChefsPickField value={formData.chefsPick} onChange={(value) => setFormData((prev) => ({ ...prev, chefsPick: value }))} disabled={loading} />
+          <UpsellField value={formData.upsell} onChange={(value) => setFormData((prev) => ({ ...prev, upsell: value }))} disabled={loading} />
 
           <InstructionsField value={formData.allowInstructions} onChange={(value) => setFormData((prev) => ({ ...prev, allowInstructions: value }))} disabled={loading} />
 
