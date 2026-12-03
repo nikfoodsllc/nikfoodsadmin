@@ -41,7 +41,7 @@ import { IconMessage2,
   IconDeviceMobile,
   IconUserCheck,
   IconPhoto,
-  IconSpeakerphone, IconGripVertical, IconArrowsSort, IconLayoutDashboard, IconSoup, IconListDetails, IconSortDescending } from '@tabler/icons-react';
+  IconSpeakerphone, IconGripVertical, IconArrowsSort, IconLayoutDashboard, IconSoup, IconListDetails, IconSortDescending, IconReceipt2 } from '@tabler/icons-react';
 import Image from 'next/image';
 import { useAuth } from '@/contexts/AuthContext';
 import { applySidebarOrder, entryKey, isDefaultSidebarOrder, moveSidebarEntry, sidebarOrderOf } from '@/utils/sidebarOrder';
@@ -116,6 +116,7 @@ const adminNavItems: NavItem[] = [
       { title: 'Menu Builder', href: '/admin/menu-builder', icon: IconListDetails },
       { title: 'Menu Item Sequence', href: '/admin/menu-item-sequence', icon: IconSortDescending },
       { title: 'Recipe Items', href: '/admin/recipe-items', icon: IconSoup },
+      { title: 'Purchase Planner', href: '/admin/purchase-planner', icon: IconReceipt2 },
     ],
   },
   {

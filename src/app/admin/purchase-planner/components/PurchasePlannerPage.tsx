@@ -1,0 +1,385 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Autocomplete,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  InputAdornment,
+  Paper,
+  Snackbar,
+  Tab,
+  Tabs,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
+import { IconPlus, IconTrash } from '@tabler/icons-react';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  NAME_MAX,
+  distinctNames,
+  formatMoney,
+  historyOf,
+  itemAcrossVendors,
+  latestPrices,
+  lowestPerItem,
+  parsePrice,
+  vendorComparison,
+  vendorItems,
+  type PurchaseEntry,
+} from '@/utils/purchasePlanner';
+
+const API = '/api/admin/purchase-planner';
+const DARK = { bgcolor: '#1F1712', '&:hover': { bgcolor: '#3A2A1E' } };
+type View = 'item' | 'vendor' | 'compare';
+
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' });
+
+const cell = { py: 1, px: 1.25, fontSize: 14, borderBottom: '1px solid #F1F1F1', verticalAlign: 'top' } as const;
+const head = { ...cell, fontSize: 12, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.03em', bgcolor: '#FAFAF9' } as const;
+
+function Table({ headers, align, children }: { headers: string[]; align?: ('left' | 'right')[]; children: React.ReactNode }) {
+  return (
+    <Paper variant="outlined" sx={{ borderRadius: 2, overflowX: 'auto' }}>
+      <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr>
+            {headers.map((h, i) => (
+              <Box component="th" key={h} sx={{ ...head, textAlign: align?.[i] ?? 'left' }}>{h}</Box>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </Box>
+    </Paper>
+  );
+}
+
+const Td = ({ children, right, sx }: { children: React.ReactNode; right?: boolean; sx?: object }) => (
+  <Box component="td" sx={{ ...cell, textAlign: right ? 'right' : 'left', ...sx }}>{children}</Box>
+);
+
+const Empty = ({ text }: { text: string }) => (
+  <Paper variant="outlined" sx={{ p: 3, borderRadius: 2, textAlign: 'center', color: '#6B7280', fontSize: 14 }}>{text}</Paper>
+);
+
+/**
+ * Purchase Planner: write down what an item costs at a vendor (the date is saved by itself), then look prices up
+ * by item (every vendor), by vendor (every item) or compare one vendor's prices with the other vendors.
+ */
+export default function PurchasePlannerPage() {
+  const { token, isAuthenticated, loading: authLoading } = useAuth();
+  const [entries, setEntries] = useState<PurchaseEntry[] | null>(null);
+  const [error, setError] = useState('');
+  const [item, setItem] = useState('');
+  const [vendor, setVendor] = useState('');
+  const [price, setPrice] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [note, setNote] = useState('');
+  const [view, setView] = useState<View>('item');
+  const [pickedItem, setPickedItem] = useState<string | null>(null);
+  const [pickedVendor, setPickedVendor] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<PurchaseEntry | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    try {
+      const res = await fetch(API, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not load the prices.');
+      setEntries(json.data as PurchaseEntry[]);
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load the prices.');
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) void load();
+  }, [authLoading, isAuthenticated, load]);
+
+  const all = useMemo(() => entries ?? [], [entries]);
+  const latest = useMemo(() => latestPrices(all), [all]);
+  const itemNames = useMemo(() => distinctNames(all, 'item'), [all]);
+  const vendorNames = useMemo(() => distinctNames(all, 'vendor'), [all]);
+  const priceValue = parsePrice(price);
+  const canSave = item.trim().length >= 2 && vendor.trim().length >= 2 && priceValue !== null && !saving;
+
+  const save = async () => {
+    if (!token || !canSave) return;
+    setSaving(true);
+    setFormError('');
+    try {
+      const res = await fetch(API, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item, vendor, price }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not save.');
+      setNote(`Saved: ${json.data.item} at ${json.data.vendor}, ${formatMoney(json.data.price)}`);
+      setPrice('');
+      setItem('');
+      await load();
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!token || !toDelete) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const res = await fetch(`${API}?id=${encodeURIComponent(toDelete.id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not delete.');
+      setToDelete(null);
+      setNote('Price deleted.');
+      await load();
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : 'Could not delete.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (authLoading || !isAuthenticated) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  const nameBox = (label: string, value: string, set: (v: string) => void, options: string[], placeholder: string) => (
+    <Autocomplete
+      freeSolo
+      options={options}
+      inputValue={value}
+      onInputChange={(_, v) => set(v)}
+      sx={{ flex: '1 1 200px', minWidth: 0 }}
+      renderInput={(params) => (
+        <TextField {...params} label={label} size="small" placeholder={placeholder} inputProps={{ ...params.inputProps, maxLength: NAME_MAX }} />
+      )}
+    />
+  );
+
+  const history = (list: PurchaseEntry[], title: string) =>
+    list.length > 0 && (
+      <Box sx={{ mt: 2 }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 800, mb: 0.75 }}>{title}</Typography>
+        <Table headers={['Date', 'Vendor', 'Price', '']} align={['left', 'left', 'right', 'right']}>
+          {list.map((h) => (
+            <tr key={h.id}>
+              <Td>{formatDate(h.recordedAt)}</Td>
+              <Td>{h.vendor}</Td>
+              <Td right>{formatMoney(h.price)}</Td>
+              <Td right sx={{ py: 0.25, width: 44 }}>
+                <Tooltip title="Delete this entry">
+                  <IconButton size="small" aria-label={`Delete ${h.item} at ${h.vendor} on ${formatDate(h.recordedAt)}`} onClick={() => { setToDelete(h); setDeleteError(''); }} sx={{ color: '#B91C1C' }}>
+                    <IconTrash size={17} />
+                  </IconButton>
+                </Tooltip>
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      </Box>
+    );
+
+  const picker = (label: string, value: string | null, set: (v: string | null) => void, options: string[]) => (
+    <Autocomplete
+      options={options}
+      value={value}
+      onChange={(_, v) => set(v)}
+      sx={{ mb: 1.5, maxWidth: 420 }}
+      renderInput={(params) => <TextField {...params} label={label} size="small" />}
+    />
+  );
+
+  const itemView = () => {
+    if (!pickedItem) {
+      const rows = lowestPerItem(latest);
+      if (rows.length === 0) return <Empty text="No prices yet. Add the first one above." />;
+      return (
+        <Table headers={['Item', 'Lowest price', 'Vendor', 'Vendors']} align={['left', 'right', 'left', 'right']}>
+          {rows.map((r) => (
+            <Box component="tr" key={r.item} onClick={() => setPickedItem(r.item)} sx={{ cursor: 'pointer', '&:hover': { bgcolor: '#FFFBF5' } }}>
+              <Td sx={{ fontWeight: 700 }}>{r.item}</Td>
+              <Td right>{formatMoney(r.lowest.price)}</Td>
+              <Td>{r.lowest.vendor}</Td>
+              <Td right>{r.vendors}</Td>
+            </Box>
+          ))}
+        </Table>
+      );
+    }
+    const rows = itemAcrossVendors(latest, pickedItem);
+    if (rows.length === 0) return <Empty text="No prices for this item." />;
+    return (
+      <>
+        <Table headers={['Vendor', 'Price', 'Recorded']} align={['left', 'right', 'left']}>
+          {rows.map((r, i) => (
+            <tr key={r.vendor}>
+              <Td sx={{ fontWeight: 700 }}>
+                {r.vendor}
+                {i === 0 && rows.length > 1 && <Chip size="small" label="Lowest" sx={{ ml: 1, height: 20, fontSize: 11, fontWeight: 700, bgcolor: '#DCFCE7', color: '#166534' }} />}
+              </Td>
+              <Td right>{formatMoney(r.price)}</Td>
+              <Td>{formatDate(r.recordedAt)}</Td>
+            </tr>
+          ))}
+        </Table>
+        {history(historyOf(all, pickedItem), 'Price history')}
+      </>
+    );
+  };
+
+  const vendorView = () => {
+    if (!pickedVendor) return <Empty text={vendorNames.length ? 'Choose a vendor to see everything they sell.' : 'No prices yet. Add the first one above.'} />;
+    const rows = vendorItems(latest, pickedVendor);
+    if (rows.length === 0) return <Empty text="No prices for this vendor." />;
+    return (
+      <Table headers={['Item', 'Price', 'Recorded']} align={['left', 'right', 'left']}>
+        {rows.map((r) => (
+          <tr key={r.item}>
+            <Td sx={{ fontWeight: 700 }}>{r.item}</Td>
+            <Td right>{formatMoney(r.price)}</Td>
+            <Td>{formatDate(r.recordedAt)}</Td>
+          </tr>
+        ))}
+      </Table>
+    );
+  };
+
+  const compareView = () => {
+    if (!pickedVendor) return <Empty text={vendorNames.length ? 'Choose a vendor to compare its prices with the other vendors.' : 'No prices yet. Add the first one above.'} />;
+    const rows = vendorComparison(latest, pickedVendor);
+    if (rows.length === 0) return <Empty text="No prices for this vendor." />;
+    const cheaper = rows.filter((r) => r.standing === 'pricier').length;
+    return (
+      <>
+        <Typography sx={{ fontSize: 13.5, color: '#6B7280', mb: 1 }}>
+          {cheaper === 0 ? `${pickedVendor} has the lowest price on every item that others also sell.` : `${cheaper} of ${rows.length} item${rows.length === 1 ? '' : 's'} cost less somewhere else.`}
+        </Typography>
+        <Table headers={['Item', pickedVendor, 'Other vendors', 'Difference']} align={['left', 'right', 'left', 'right']}>
+          {rows.map((r) => (
+            <Box component="tr" key={r.item} sx={{ bgcolor: r.standing === 'pricier' ? '#FEF2F2' : r.standing === 'cheapest' ? '#F0FDF4' : undefined }}>
+              <Td sx={{ fontWeight: 700 }}>{r.item}</Td>
+              <Td right sx={{ fontWeight: 700 }}>{formatMoney(r.mine.price)}</Td>
+              <Td>
+                {r.others.length === 0
+                  ? <Box component="span" sx={{ color: '#9CA3AF' }}>Only this vendor</Box>
+                  : r.others.map((o) => (
+                    <Box key={o.vendor} sx={{ whiteSpace: 'nowrap' }}>
+                      {o.vendor}: {formatMoney(o.price)}
+                    </Box>
+                  ))}
+              </Td>
+              <Td right sx={{ whiteSpace: 'nowrap', fontWeight: 700, color: r.standing === 'pricier' ? '#B91C1C' : r.standing === 'cheapest' ? '#166534' : '#9CA3AF' }}>
+                {r.difference === null ? '–' : r.difference === 0 ? 'Same' : r.difference > 0 ? `+${formatMoney(r.difference)}` : `−${formatMoney(-r.difference)}`}
+              </Td>
+            </Box>
+          ))}
+        </Table>
+      </>
+    );
+  };
+
+  return (
+    <Box sx={{ maxWidth: 1000, mx: 'auto', px: { xs: 0, sm: 1 } }}>
+      <Typography sx={{ fontSize: 22, fontWeight: 800 }}>Purchase Planner</Typography>
+      <Typography sx={{ fontSize: 13.5, color: '#6B7280', mt: 0.25, mb: 1.5 }}>
+        Write down what an item costs at a vendor. The date is saved for you. Older prices stay in the history; the lists use the newest price.
+      </Typography>
+
+      <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 2 }}>
+        <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          {nameBox('Item', item, setItem, itemNames, 'For example: Paneer 5lb')}
+          {nameBox('Vendor', vendor, setVendor, vendorNames, 'For example: Costco')}
+          <TextField
+            label="Price"
+            size="small"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void save(); }}
+            inputProps={{ inputMode: 'decimal', 'aria-label': 'Price' }}
+            InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }}
+            error={price.trim() !== '' && priceValue === null}
+            sx={{ flex: '0 1 130px', minWidth: 110 }}
+          />
+          <Button variant="contained" startIcon={<IconPlus size={18} />} onClick={() => void save()} disabled={!canSave} sx={{ textTransform: 'none', fontWeight: 700, height: 40, flex: { xs: '1 1 100%', sm: '0 0 auto' }, ...DARK }}>
+            {saving ? 'Saving…' : 'Add price'}
+          </Button>
+        </Box>
+        {formError && <Alert severity="error" sx={{ mt: 1.25 }}>{formError}</Alert>}
+      </Paper>
+
+      {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
+      {!entries && !error ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress size={26} />
+        </Box>
+      ) : (
+        <>
+          <Tabs value={view} onChange={(_, v) => setView(v)} variant="scrollable" allowScrollButtonsMobile sx={{ mb: 1.5, borderBottom: '1px solid #E5E7EB', '& .MuiTab-root': { textTransform: 'none', fontWeight: 700 } }}>
+            <Tab value="item" label="Item across vendors" />
+            <Tab value="vendor" label="Vendor's items" />
+            <Tab value="compare" label="Compare vendor" />
+          </Tabs>
+          {view === 'item' && (
+            <>
+              {picker('Item (leave empty to see every item)', pickedItem, setPickedItem, itemNames)}
+              {itemView()}
+            </>
+          )}
+          {view === 'vendor' && (
+            <>
+              {picker('Vendor', pickedVendor, setPickedVendor, vendorNames)}
+              {vendorView()}
+              {pickedVendor && <Box sx={{ mt: 0 }}>{history(all.filter((e) => e.vendor.toLowerCase() === pickedVendor.toLowerCase()), `Every price from ${pickedVendor}`)}</Box>}
+            </>
+          )}
+          {view === 'compare' && (
+            <>
+              {picker('Vendor', pickedVendor, setPickedVendor, vendorNames)}
+              {compareView()}
+            </>
+          )}
+        </>
+      )}
+
+      <Dialog open={Boolean(toDelete)} onClose={deleting ? undefined : () => setToDelete(null)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Delete this price?</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ fontSize: 14 }}>
+            {toDelete && `${toDelete.item} at ${toDelete.vendor}, ${formatMoney(toDelete.price)} on ${formatDate(toDelete.recordedAt)}. If it was the newest price, the one before it is used again.`}
+          </Typography>
+          {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setToDelete(null)} disabled={deleting} sx={{ textTransform: 'none' }}>Cancel</Button>
+          <Button color="error" variant="contained" onClick={() => void remove()} disabled={deleting} sx={{ textTransform: 'none', fontWeight: 700 }}>{deleting ? 'Deleting…' : 'Delete'}</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={Boolean(note)} autoHideDuration={3000} onClose={() => setNote('')} message={note} />
+    </Box>
+  );
+}
