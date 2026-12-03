@@ -67,7 +67,7 @@ const iso = (v: When): string | null => {
 };
 const money = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
 const STATUS_LABEL: Record<string, string> = {
-  pending: 'Pending',
+  pending: 'Created',
   confirmed: 'Confirmed',
   preparing: 'Preparing',
   ready: 'Ready',

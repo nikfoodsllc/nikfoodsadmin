@@ -135,7 +135,7 @@ export default function OrderFilters({
             sx={{ backgroundColor: '#fff' }}
           >
             <MenuItem value="all">All Statuses</MenuItem>
-            <MenuItem value="pending">Pending</MenuItem>
+            <MenuItem value="pending">Created</MenuItem>
             <MenuItem value="confirmed">Confirmed</MenuItem>
             <MenuItem value="preparing">Preparing</MenuItem>
             <MenuItem value="ready">Ready</MenuItem>
