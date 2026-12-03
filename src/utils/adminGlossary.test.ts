@@ -14,7 +14,7 @@ describe('admin glossary', () => {
 
   it('explains every order and payment status', () => {
     const terms = GLOSSARY.map((x) => `${x.section}|${x.term}`);
-    for (const s of ['Pending', 'Confirmed', 'Preparing', 'Ready', 'Out for Delivery', 'Delivered', 'Cancelled']) expect(terms).toContain(`Orders: order status|${s}`);
+    for (const s of ['Created', 'Confirmed', 'Preparing', 'Ready', 'Out for Delivery', 'Delivered', 'Cancelled']) expect(terms).toContain(`Orders: order status|${s}`);
     for (const s of ['Paid', 'Unpaid', 'Failed', 'Refunded', 'Partially refunded']) expect(terms).toContain(`Orders: payment status|${s}`);
   });
 
