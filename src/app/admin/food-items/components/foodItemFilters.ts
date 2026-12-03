@@ -2,6 +2,7 @@ import { PreparationFilter, isPreparationFilter } from '@/utils/preparationType'
 import { AllergenFilter, isAllergenFilter } from '@/utils/allergens';
 import { StickerFilter, isStickerFilter } from '@/utils/stickerFlag';
 import { ChefsPickFilter, isChefsPickFilter } from '@/utils/chefsPick';
+import { UpsellFilter, isUpsellFilter } from '@/utils/upsell';
 import { InstructionsFilter, isInstructionsFilter } from '@/utils/itemInstructions';
 import { ComboSlotFilter, isComboSlotFilter } from '@/utils/comboSlots';
 
@@ -23,6 +24,7 @@ export interface FoodItemFilters {
   /** Heating/Storage: all = off, none = no instruction, has = any instruction, or `is:<instruction>` for one instruction */
   heating: string;
   chefsPick: ChefsPickFilter;
+  upsell: UpsellFilter;
   allowInstructions: InstructionsFilter;
   /** Order limit: none = no limit, has = any limit, ok / low / out = where the live count stands ('all' = off) */
   stock: StockFilter;
@@ -67,6 +69,7 @@ export const DEFAULT_FOOD_ITEM_FILTERS: FoodItemFilters = {
   splitSticker: 'all',
   heating: 'all',
   chefsPick: 'all',
+  upsell: 'all',
   allowInstructions: 'all',
   stock: 'all',
   category: 'all',
@@ -90,6 +93,7 @@ export function foodItemFilterParams(filters: FoodItemFilters, tree?: CategoryTr
   if (filters.splitSticker !== 'all' && isStickerFilter(filters.splitSticker)) params.push(['splitSticker', filters.splitSticker]);
   if (filters.heating === 'none' || filters.heating === 'has' || (filters.heating.startsWith('is:') && filters.heating.length > 3)) params.push(['heating', filters.heating]);
   if (filters.chefsPick !== 'all' && isChefsPickFilter(filters.chefsPick)) params.push(['chefsPick', filters.chefsPick]);
+  if (filters.upsell !== 'all' && isUpsellFilter(filters.upsell)) params.push(['upsell', filters.upsell]);
   if (filters.allowInstructions !== 'all' && isInstructionsFilter(filters.allowInstructions)) params.push(['allowInstructions', filters.allowInstructions]);
   if (filters.stock !== 'all' && isStockFilter(filters.stock)) params.push(['stock', filters.stock]);
   return params;

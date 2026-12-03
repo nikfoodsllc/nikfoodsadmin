@@ -21,6 +21,8 @@ describe('foodItemFilterParams', () => {
     expect(hasActiveFilters({ ...DEFAULT_FOOD_ITEM_FILTERS, stock: 'none' })).toBe(true);
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, chefsPick: 'yes' })).toEqual([['chefsPick', 'yes']]);
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, chefsPick: 'no' })).toEqual([['chefsPick', 'no']]);
+    expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, upsell: 'yes' })).toEqual([['upsell', 'yes']]);
+    expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, upsell: 'no' })).toEqual([['upsell', 'no']]);
   });
   it('sends the special instructions filter', () => {
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, allowInstructions: 'yes' })).toEqual([['allowInstructions', 'yes']]);
@@ -40,7 +42,7 @@ describe('foodItemFilterParams', () => {
   });
 
   it('sends all four together', () => {
-    expect(foodItemFilterParams({ veg: 'true', available: 'false', itemType: 'combo', preparation: 'cooked', comboSlot: 'all', allergen: 'all', sticker: 'all', splitSticker: 'all', heating: 'all', chefsPick: 'all', allowInstructions: 'all', stock: 'all', category: 'all', subCategory: 'all' })).toEqual([
+    expect(foodItemFilterParams({ veg: 'true', available: 'false', itemType: 'combo', preparation: 'cooked', comboSlot: 'all', allergen: 'all', sticker: 'all', splitSticker: 'all', heating: 'all', chefsPick: 'all', upsell: 'all', allowInstructions: 'all', stock: 'all', category: 'all', subCategory: 'all' })).toEqual([
       ['veg', 'true'],
       ['available', 'false'],
       ['itemType', 'combo'],

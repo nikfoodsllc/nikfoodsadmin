@@ -74,6 +74,12 @@ describe('bulk-flag', () => {
     expect(invalidate).toHaveBeenCalledTimes(1);
     expect((await PATCH(req({ body: { ids: [A], field: 'chefsPick', value: 'yes' } }))).status).toBe(400);
   });
+  it('upsell works the same way and clears the menu cache (the checkout suggestions read it)', async () => {
+    const res = await PATCH(req({ body: { ids: [A, B], field: 'upsell', value: true } }));
+    expect(res.status).toBe(200);
+    expect(Object.keys(update.mock.calls[0][2].$set).sort()).toEqual(['updatedAt', 'upsell']);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
   it('allowInstructions works the same way and clears the menu cache (customers see the box)', async () => {
     const res = await PATCH(req({ body: { ids: [A, B], field: 'allowInstructions', value: true } }));
     expect(res.status).toBe(200);

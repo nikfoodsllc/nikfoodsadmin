@@ -75,6 +75,7 @@ interface FoodItem {
   splitSticker?: StickerFlag;
   heatingInstructions?: string;
   chefsPick?: boolean;
+  upsell?: boolean;
   allowInstructions?: boolean;
   allergens?: string[];
   isEcoFriendlyContainer: boolean;
@@ -173,7 +174,7 @@ interface ComboFoodItem {
   isDraft?: boolean;
 }
 
-type BulkField = 'available' | 'veg' | 'chefsPick' | 'allowInstructions' | 'preparation' | 'comboSlot' | 'allergens' | 'sticker' | 'splitSticker' | 'heating';
+type BulkField = 'available' | 'veg' | 'chefsPick' | 'upsell' | 'allowInstructions' | 'preparation' | 'comboSlot' | 'allergens' | 'sticker' | 'splitSticker' | 'heating';
 
 export default function FoodItemsPage() {
   const { token, loading: authLoading, isAuthenticated, logout } = useAuth();
@@ -554,7 +555,7 @@ export default function FoodItemsPage() {
   };
 
   // Available (on / off) and Veg / Non-Veg: both are shown to customers, so the server also refreshes the menu
-  const applyFlag = async (field: 'available' | 'veg' | 'chefsPick' | 'allowInstructions', value: boolean) => {
+  const applyFlag = async (field: 'available' | 'veg' | 'chefsPick' | 'upsell' | 'allowInstructions', value: boolean) => {
     if (selectedIds.size === 0) return;
     try {
       setBulkLoading(true);
@@ -565,7 +566,7 @@ export default function FoodItemsPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Failed to update items');
-      const label = field === 'available' ? (value ? 'Available' : 'Unavailable') : field === 'chefsPick' ? (value ? "Chef's Pick: Yes" : "Chef's Pick: No") : field === 'allowInstructions' ? (value ? 'Special Instructions: Yes' : 'Special Instructions: No') : value ? 'Veg' : 'Non-Veg';
+      const label = field === 'available' ? (value ? 'Available' : 'Unavailable') : field === 'chefsPick' ? (value ? "Chef's Pick: Yes" : "Chef's Pick: No") : field === 'upsell' ? (value ? 'Upsell: Yes' : 'Upsell: No') : field === 'allowInstructions' ? (value ? 'Special Instructions: Yes' : 'Special Instructions: No') : value ? 'Veg' : 'Non-Veg';
       showSnackbar(`${selectedIds.size} ${selectedIds.size === 1 ? 'item' : 'items'} set to ${label}`);
       setSelectedIds(new Set());
       setBulkField(null);
@@ -907,6 +908,7 @@ export default function FoodItemsPage() {
               <ToggleButton value="available">Available</ToggleButton>
               <ToggleButton value="veg">Veg/Non-Veg</ToggleButton>
               <ToggleButton value="chefsPick">Chef&apos;s Pick</ToggleButton>
+              <ToggleButton value="upsell">Upsell</ToggleButton>
               <ToggleButton value="allowInstructions">Special Instructions</ToggleButton>
               <ToggleButton value="preparation">Preparation Type</ToggleButton>
               <ToggleButton value="comboSlot">Combo Slot</ToggleButton>
@@ -947,6 +949,17 @@ export default function FoodItemsPage() {
                 Yes
               </Button>
               <Button size="small" variant="outlined" disabled={bulkLoading} onClick={() => applyFlag('chefsPick', false)} sx={{ textTransform: 'none' }}>
+                No
+              </Button>
+            </Box>
+          )}
+          {bulkField === 'upsell' && (
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+              <Typography sx={{ fontSize: 13, color: '#3730A3' }}>Set Upsell to:</Typography>
+              <Button size="small" variant="contained" disabled={bulkLoading} onClick={() => applyFlag('upsell', true)} sx={{ textTransform: 'none', backgroundColor: '#16A34A', '&:hover': { backgroundColor: '#15803D' } }}>
+                Yes
+              </Button>
+              <Button size="small" variant="outlined" disabled={bulkLoading} onClick={() => applyFlag('upsell', false)} sx={{ textTransform: 'none' }}>
                 No
               </Button>
             </Box>

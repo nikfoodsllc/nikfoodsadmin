@@ -229,6 +229,21 @@ export default function TableFilters({ searchValue, onSearchChange, filters, onF
         </Select>
       </FormControl>
 
+      {/* Upsell before checkout */}
+      <FormControl size="small" sx={{ minWidth: 120 }}>
+        <InputLabel>Upsell</InputLabel>
+        <Select
+          value={filters.upsell}
+          label="Upsell"
+          onChange={(e) => onFilterChange('upsell', e.target.value as FoodItemFilters['upsell'])}
+          sx={selectSx}
+        >
+          <MenuItem value="all">All</MenuItem>
+          <MenuItem value="yes">Yes</MenuItem>
+          <MenuItem value="no">No</MenuItem>
+        </Select>
+      </FormControl>
+
       {/* Stock (order limit) */}
       <FormControl size="small" sx={{ minWidth: 150 }}>
         <InputLabel>Stock</InputLabel>

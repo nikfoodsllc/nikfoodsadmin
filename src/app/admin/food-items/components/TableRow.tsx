@@ -11,6 +11,7 @@ import ComboSlotBadge from './ComboSlotBadge';
 import AllergenBadges from './AllergenBadges';
 import StickerBadge from './StickerBadge';
 import ChefsPickBadge from './ChefsPickBadge';
+import UpsellBadge from './UpsellBadge';
 import InstructionsBadge from './InstructionsBadge';
 import StockBadge from './StockBadge';
 import { safeFormatCurrency } from '@/utils/currency';
@@ -32,6 +33,7 @@ interface FoodItem {
   splitSticker?: 'yes' | 'no';
   heatingInstructions?: string;
   chefsPick?: boolean;
+  upsell?: boolean;
   allowInstructions?: boolean;
   allergens?: string[];
   stock?: { limit: number | null; ordered: number; soldOut: boolean; unit?: string };
@@ -311,6 +313,12 @@ export default function TableRow({ item, index, columns, onEdit, onDelete, onDup
     chefsPick: (
       <TableCell sx={{ padding: '8px', verticalAlign: 'middle' }}>
         <ChefsPickBadge value={item.chefsPick} />
+      </TableCell>
+    ),
+    // Upsell before checkout: Yes / No
+    upsell: (
+      <TableCell sx={{ padding: '8px', verticalAlign: 'middle' }}>
+        <UpsellBadge value={item.upsell} />
       </TableCell>
     ),
     // Special instructions box for customers: Yes / No
