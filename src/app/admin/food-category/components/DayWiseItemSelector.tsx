@@ -966,7 +966,7 @@ const allDateLabels = useMemo(() => {
                                           return (
                                             <>
                                               <Typography variant="caption" sx={{ display: 'block', color: '#6B7280', lineHeight: 1.35, overflowWrap: 'anywhere' }}>
-                                                Parts: {names(parts)}
+                                                Bundles: {names(parts)}
                                               </Typography>
                                               {missing.length > 0 && (
                                                 <Typography variant="caption" sx={{ display: 'block', color: '#B91C1C', fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
