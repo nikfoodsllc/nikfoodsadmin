@@ -56,6 +56,7 @@ export default function OrdersPage() {
   const [selectedOptimo, setSelectedOptimo] = useState('all');
   const [selectedChannel, setSelectedChannel] = useState('all');
   const [selectedRescheduled, setSelectedRescheduled] = useState('all');
+  const [selectedUpsell, setSelectedUpsell] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [sortBy, setSortBy] = useState('date_desc');
@@ -149,6 +150,7 @@ export default function OrdersPage() {
       if (selectedOptimo !== 'all') params.append('optimo', selectedOptimo);
       if (selectedChannel !== 'all') params.append('channel', selectedChannel);
       if (selectedRescheduled !== 'all') params.append('rescheduled', selectedRescheduled);
+      if (selectedUpsell !== 'all') params.append('upsell', selectedUpsell);
       if (startDate) params.append('startDate', startDate);
       if (endDate) params.append('endDate', endDate);
       if (sortBy) params.append('sortBy', sortBy);
@@ -193,7 +195,7 @@ export default function OrdersPage() {
     } finally {
       if (seq === fetchSeq.current && !options.silent) setLoading(false);
     }
-  }, [searchQuery, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, selectedOptimo, selectedChannel, selectedRescheduled, startDate, endDate, sortBy, currentPage, itemsPerPage, token]);
+  }, [searchQuery, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, selectedOptimo, selectedChannel, selectedRescheduled, selectedUpsell, startDate, endDate, sortBy, currentPage, itemsPerPage, token]);
 
   // Fetch orders when filters change
   useEffect(() => {
@@ -330,6 +332,12 @@ export default function OrdersPage() {
     setSelectedOrderIds(new Set());
   };
 
+  const handleUpsellChange = (value: string) => {
+    setSelectedUpsell(value);
+    setCurrentPage(1);
+    setSelectedOrderIds(new Set());
+  };
+
   const handleClearFilters = () => {
     setSearchInput('');
     setSearchQuery('');
@@ -339,6 +347,7 @@ export default function OrdersPage() {
     setSelectedOptimo('all');
     setSelectedChannel('all');
     setSelectedRescheduled('all');
+    setSelectedUpsell('all');
     setStartDate('');
     setEndDate('');
     setSortBy('date_desc');
@@ -656,6 +665,7 @@ export default function OrdersPage() {
           selectedOptimo={selectedOptimo}
           selectedChannel={selectedChannel}
           selectedRescheduled={selectedRescheduled}
+        selectedUpsell={selectedUpsell}
           startDate={startDate}
           endDate={endDate}
           sortBy={sortBy}
@@ -666,6 +676,7 @@ export default function OrdersPage() {
           onOptimoChange={handleOptimoChange}
           onChannelChange={handleChannelChange}
           onRescheduledChange={handleRescheduledChange}
+          onUpsellChange={handleUpsellChange}
           onStartDateChange={handleStartDateChange}
           onEndDateChange={handleEndDateChange}
           onSortByChange={handleSortByChange}
@@ -744,6 +755,7 @@ export default function OrdersPage() {
         selectedOptimo={selectedOptimo}
           selectedChannel={selectedChannel}
         selectedRescheduled={selectedRescheduled}
+        selectedUpsell={selectedUpsell}
           startDate={startDate}
           endDate={endDate}
           sortBy={sortBy}

@@ -34,6 +34,7 @@ interface ExportToCsvDialogProps {
   selectedOptimo?: string;
   selectedChannel?: string;
   selectedRescheduled?: string;
+  selectedUpsell?: string;
   startDate?: string;
   endDate?: string;
   sortBy?: string;
@@ -52,6 +53,7 @@ export default function ExportToCsvDialog({
   selectedOptimo = 'all',
   selectedChannel = 'all',
   selectedRescheduled = 'all',
+  selectedUpsell = 'all',
   startDate = '',
   endDate = '',
   sortBy = 'date_desc',
@@ -83,7 +85,7 @@ export default function ExportToCsvDialog({
     if (open && useCurrentFilters) {
       fetchOrdersForExport();
     }
-  }, [useCurrentFilters, open, searchQuery, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, selectedOptimo, selectedChannel, selectedRescheduled, exportStartDate, exportEndDate, sortBy]);
+  }, [useCurrentFilters, open, searchQuery, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, selectedOptimo, selectedChannel, selectedRescheduled, selectedUpsell, exportStartDate, exportEndDate, sortBy]);
 
   const fetchOrdersForExport = async () => {
     if (!token) return;
@@ -102,6 +104,7 @@ export default function ExportToCsvDialog({
       if (selectedOptimo !== 'all') params.append('optimo', selectedOptimo);
       if (selectedChannel !== 'all') params.append('channel', selectedChannel);
       if (selectedRescheduled !== 'all') params.append('rescheduled', selectedRescheduled);
+      if (selectedUpsell !== 'all') params.append('upsell', selectedUpsell);
       
       // Use export dates if not using current filters, otherwise use the dates from props
       const effectiveStartDate = useCurrentFilters ? exportStartDate : exportStartDate;
@@ -183,7 +186,7 @@ export default function ExportToCsvDialog({
     }
   };
 
-  const hasActiveFilters = searchQuery || selectedStatus !== 'all' || selectedPaymentStatus !== 'all' || selectedPaymentMethod !== 'all' || selectedOptimo !== 'all' || selectedChannel !== 'all' || selectedRescheduled !== 'all' || startDate || endDate;
+  const hasActiveFilters = searchQuery || selectedStatus !== 'all' || selectedPaymentStatus !== 'all' || selectedPaymentMethod !== 'all' || selectedOptimo !== 'all' || selectedChannel !== 'all' || selectedRescheduled !== 'all' || selectedUpsell !== 'all' || startDate || endDate;
 
   return (
     <Dialog

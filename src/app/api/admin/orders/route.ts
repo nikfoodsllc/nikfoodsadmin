@@ -6,6 +6,7 @@ import { ObjectId } from 'mongodb';
 import { optimoFilterFor } from '@/utils/orderOptimoView';
 import { channelFilterFor } from '@/utils/orderChannel';
 import { rescheduledFilterFor } from '@/utils/orderReschedule';
+import { upsellOrdersFilterFor } from '@/utils/upsellOrders';
 import { announceStatusChange, isAnnouncedStatus } from '@/lib/pushStatus';
 import { releaseFromRoute } from '@/lib/optimoRelease';
 
@@ -74,6 +75,7 @@ export async function GET(request: NextRequest) {
     const optimo = searchParams.get('optimo') || 'all';
     const channel = searchParams.get('channel') || 'all';
     const rescheduled = searchParams.get('rescheduled') || 'all';
+    const upsell = searchParams.get('upsell') || 'all';
     const startDate = searchParams.get('startDate') || '';
     const endDate = searchParams.get('endDate') || '';
     const sortBy = searchParams.get('sortBy') || 'date_desc';
@@ -123,6 +125,9 @@ export async function GET(request: NextRequest) {
     if (channelFilter) Object.assign(filter, channelFilter);
     const rescheduledFilter = rescheduledFilterFor(rescheduled);
     if (rescheduledFilter) Object.assign(filter, rescheduledFilter);
+    // items added on the checkout upsell screen
+    const upsellFilter = upsellOrdersFilterFor(upsell);
+    if (upsellFilter) Object.assign(filter, upsellFilter);
 
     // Filter by date range
     if (startDate || endDate) {

@@ -169,6 +169,8 @@ export interface OrderDayItem {
   adminNote?: string;
   /** Soft changes an admin made to this item (spice level, combo picks at the same price): who, when, what (never shown to the customer) */
   softEdits?: Array<{ at: Date | string; by: { id: string; name?: string }; changes: Array<{ label: string; from: string; to: string }> }>;
+  /** 'upsell' = the customer added it on the checkout "Room for one more?" screen */
+  addedFrom?: 'upsell';
 }
 
 export interface OrderDay {
