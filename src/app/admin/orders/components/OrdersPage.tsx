@@ -530,7 +530,7 @@ export default function OrdersPage() {
                   sx={{ backgroundColor: '#fff' }}
                 >
                   <MenuItem value="">Select status</MenuItem>
-                  <MenuItem value="pending">Pending</MenuItem>
+                  <MenuItem value="pending">Created</MenuItem>
                   <MenuItem value="confirmed">Confirmed</MenuItem>
                   <MenuItem value="preparing">Preparing</MenuItem>
                   <MenuItem value="ready">Ready</MenuItem>

@@ -624,7 +624,7 @@ export default function Dashboard() {
         >
           <Stack direction="row" sx={{ flexWrap: 'wrap' }}>
             {[
-              { label: 'Pending', value: stats.statusBreakdown.pending, color: '#FFB84F', bgColor: '#FFF5E6' },
+              { label: 'Created', value: stats.statusBreakdown.pending, color: '#FFB84F', bgColor: '#FFF5E6' },
               { label: 'Confirmed', value: stats.statusBreakdown.confirmed, color: '#4F8CFF', bgColor: '#E6F0FF' },
               { label: 'Preparing', value: stats.statusBreakdown.preparing, color: '#8E44AD', bgColor: '#F4ECFC' },
               { label: 'Ready', value: stats.statusBreakdown.ready, color: '#1DD1A1', bgColor: '#E6FBF5' },

@@ -87,7 +87,7 @@ export default function OrderedItemsReportPage() {
 
   // Order status options with display labels
   const statusOptions: { value: OrderStatus; label: string }[] = [
-    { value: 'pending', label: 'Pending' },
+    { value: 'pending', label: 'Created' },
     { value: 'confirmed', label: 'Confirmed' },
     { value: 'preparing', label: 'Preparing' },
     { value: 'ready', label: 'Ready' },

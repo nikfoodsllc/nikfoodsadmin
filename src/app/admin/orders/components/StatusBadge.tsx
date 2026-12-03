@@ -13,7 +13,7 @@ interface StatusBadgeProps {
 }
 
 const orderStatusConfig: Record<OrderStatus, { label: string; color: string; bgColor: string }> = {
-  pending: { label: 'Pending', color: '#F59E0B', bgColor: '#FEF3C7' },
+  pending: { label: 'Created', color: '#F59E0B', bgColor: '#FEF3C7' },
   confirmed: { label: 'Confirmed', color: '#3B82F6', bgColor: '#DBEAFE' },
   preparing: { label: 'Preparing', color: '#8B5CF6', bgColor: '#EDE9FE' },
   ready: { label: 'Ready', color: '#10B981', bgColor: '#D1FAE5' },
