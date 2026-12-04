@@ -22,7 +22,7 @@ import {
 } from '@mui/material';
 import { IconCalendarEvent, IconCopy, IconExternalLink, IconPlus, IconSearch, IconUsers } from '@tabler/icons-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { CATERING_STATUSES, CATERING_STATUS_LABEL, formatDay, formatMoney, formatPhone, type CateringStatus } from '@/utils/catering';
+import { CATERING_STATUSES, CATERING_STATUS_LABEL, formatDay, formatPhone, type CateringStatus } from '@/utils/catering';
 import type { CateringRequestView } from '@/lib/server/catering';
 import RequestDialog from './RequestDialog';
 import { CATERING_API, StatusChip, customerPageUrl } from './shared';
@@ -215,7 +215,7 @@ export default function CateringPage() {
                     )}
                     {r.items.length > 0 && (
                       <Box sx={{ fontWeight: 700 }}>
-                        {formatMoney(r.total)}{r.unpriced ? ` + ${r.unpriced} not priced` : ''} · {r.items.length} item{r.items.length === 1 ? '' : 's'}
+                        {r.items.length} agreed item{r.items.length === 1 ? '' : 's'}
                       </Box>
                     )}
                   </Box>

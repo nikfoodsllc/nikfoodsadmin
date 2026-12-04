@@ -7,8 +7,7 @@ import {
   cleanCateringItems,
   cleanCateringRequest,
   cleanPhone,
-  itemsTotal,
-  parseMoney,
+  statusOf,
   pickHint,
   pickedItems,
 } from './catering';
@@ -149,29 +148,30 @@ describe('cleanCateringForm', () => {
 });
 
 describe('agreed items', () => {
-  it('parses money', () => {
-    expect(parseMoney('45')).toBe(45);
-    expect(parseMoney('$1,250.5')).toBe(1250.5);
-    expect(parseMoney('')).toBeNull();
-    expect(parseMoney('abc')).toBeUndefined();
-    expect(parseMoney('1.234')).toBeUndefined();
-  });
-  it('cleans lines, drops empty ones and totals the priced ones', () => {
+  it('cleans lines, drops empty ones and keeps no price', () => {
     const r = cleanCateringItems([
       { name: 'Paneer Tikka Sliders', quantity: '2', unit: 'tray', price: '65', note: '' },
       { name: '', quantity: 1 },
-      { name: 'Mango Lassi', quantity: 40, unit: 'cup', price: '3.5' },
-      { name: 'Delivery & setup', quantity: 1, price: '' },
+      { name: 'Mango Lassi', quantity: 40, unit: 'cup' },
     ]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.items).toHaveLength(3);
-    expect(itemsTotal(r.items)).toEqual({ total: 270, unpriced: 1 });
+    expect(r.items).toEqual([
+      { name: 'Paneer Tikka Sliders', quantity: 2, unit: 'tray', note: '' },
+      { name: 'Mango Lassi', quantity: 40, unit: 'cup', note: '' },
+    ]);
   });
-  it('refuses a bad quantity or price', () => {
+  it('refuses a bad quantity', () => {
     expect(cleanCateringItems([{ name: 'A', quantity: 0 }]).ok).toBe(false);
     expect(cleanCateringItems([{ name: 'A', quantity: 'two' }]).ok).toBe(false);
-    expect(cleanCateringItems([{ name: 'A', quantity: 1, price: 'free' }]).ok).toBe(false);
+  });
+});
+
+describe('statuses', () => {
+  it('has no quote status; an old quoted request reads as contacted', () => {
+    expect(statusOf('quoted')).toBe('contacted');
+    expect(statusOf('confirmed')).toBe('confirmed');
+    expect(statusOf('junk')).toBe('new');
   });
 });
 
