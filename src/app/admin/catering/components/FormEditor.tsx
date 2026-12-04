@@ -20,7 +20,7 @@ import {
   Typography,
 } from '@mui/material';
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-react';
-import { LIMITS, contactRulesOf, pickHint, type CateringContactRules, type CateringForm, type CateringQuestionType, type CateringRole } from '@/utils/catering';
+import { CATERING_QUESTION_TYPES, LIMITS, contactRulesOf, pickHint, type CateringContactRules, type CateringForm, type CateringQuestionType, type CateringRole } from '@/utils/catering';
 import { CATERING_API, DARK } from './shared';
 
 /** a question while it is being edited: options are one per line */
@@ -39,6 +39,7 @@ interface QuestionDraft {
 const TYPE_LABEL: Record<CateringQuestionType, string> = {
   date: 'Date (calendar)',
   text: 'Short answer',
+  address: 'Address (Google lookup)',
   paragraph: 'Long answer',
   choice: 'Menu choices',
 };
@@ -207,7 +208,7 @@ export default function FormEditor({ token, onSaved }: { token: string | null; o
                     setQ(q.key, { type, role: keepRole ? q.role : undefined });
                   }}
                 >
-                  {(Object.keys(TYPE_LABEL) as CateringQuestionType[]).map((t) => <MenuItem key={t} value={t}>{TYPE_LABEL[t]}</MenuItem>)}
+                  {CATERING_QUESTION_TYPES.map((t) => <MenuItem key={t} value={t}>{TYPE_LABEL[t]}</MenuItem>)}
                 </TextField>
               </Box>
               <TextField size="small" label="Small note under the question (optional)" value={q.help} onChange={(e) => setQ(q.key, { help: e.target.value })} inputProps={{ maxLength: LIMITS.help }} />

@@ -85,6 +85,23 @@ describe('cleanCateringRequest', () => {
   });
 });
 
+describe('address questions', () => {
+  it('the default location question is an address and keeps typed text (a zip code works)', () => {
+    expect(DEFAULT_CATERING_FORM.questions.find((q) => q.id === 'location')?.type).toBe('address');
+    const r = cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, location: '  123 Main St,\n Redmond, WA 98052, USA ' } }, '2026-12-04');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(answerByRole(r.request.answers, 'location')).toBe('123 Main St, Redmond, WA 98052, USA');
+  });
+  it('can be saved in a form, be required and carry the location role', () => {
+    const f = cleanCateringForm({ title: 'x', contact: { name: true, phone: true, email: true }, questions: [{ type: 'address', label: 'Venue', required: true, role: 'location' }] });
+    expect(f.ok).toBe(true);
+    if (!f.ok) return;
+    expect(f.form.questions[0]).toMatchObject({ type: 'address', required: true, role: 'location' });
+    expect(cleanCateringRequest(f.form, { contact, answers: { venue: ' ' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'venue' });
+  });
+});
+
 describe('contact rules', () => {
   const optional = { ...DEFAULT_CATERING_FORM, contact: { name: false, phone: true, email: false } };
   it('lets optional boxes stay empty but still checks what is typed', () => {

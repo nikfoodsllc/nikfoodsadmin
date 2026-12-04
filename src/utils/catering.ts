@@ -7,7 +7,9 @@
  * A request stores a copy of every question with its answer, so editing the form later never changes old requests.
  */
 
-export type CateringQuestionType = 'date' | 'text' | 'paragraph' | 'choice';
+/** address = one line, typed or picked from the Google address lookup (the same one the website's address form uses) */
+export type CateringQuestionType = 'date' | 'text' | 'address' | 'paragraph' | 'choice';
+export const CATERING_QUESTION_TYPES: CateringQuestionType[] = ['date', 'text', 'address', 'paragraph', 'choice'];
 /** questions whose answer is also shown in the admin list */
 export type CateringRole = 'eventDate' | 'guests' | 'location';
 
@@ -127,7 +129,7 @@ export const DEFAULT_CATERING_FORM: CateringForm = {
   questions: [
     q('event-date', 'date', 'Event date', { required: true, role: 'eventDate' }),
     q('guests', 'paragraph', 'Guest count', { required: true, role: 'guests', help: 'Adults, kids under 12, veg and non-veg eaters' }),
-    q('location', 'text', 'Delivery location', { role: 'location', help: 'Zip code works' }),
+    q('location', 'address', 'Delivery location', { role: 'location', help: 'Zip code works' }),
     pick('appetizers-veg', 'Appetizers (Vegetarian)', 4, [
       'Veg Railway Cutlets (Heart Shaped)',
       "Hariyali Kebab (bite size tender kebab's)",
@@ -319,7 +321,7 @@ export function cleanCateringForm(raw: unknown): { ok: true; form: CateringForm 
     if (!item || typeof item !== 'object') return { ok: false, error: `${at} is empty.` };
     const x = item as Record<string, unknown>;
     const type = x.type as CateringQuestionType;
-    if (!['date', 'text', 'paragraph', 'choice'].includes(type)) return { ok: false, error: `${at} has an unknown type.` };
+    if (!CATERING_QUESTION_TYPES.includes(type)) return { ok: false, error: `${at} has an unknown type.` };
     const label = cleanLine(x.label, LIMITS.label);
     if (!label) return { ok: false, error: `${at} needs a question.` };
     let id = typeof x.id === 'string' && /^[a-z0-9-]{1,40}$/.test(x.id) ? x.id : slug(label);
