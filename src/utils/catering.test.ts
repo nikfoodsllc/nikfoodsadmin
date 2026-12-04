@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_CATERING_FORM,
+  answerByRole,
+  applyAnswerEdits,
+  cleanCateringForm,
+  cleanCateringItems,
+  cleanCateringRequest,
+  cleanPhone,
+  itemsTotal,
+  parseMoney,
+  pickHint,
+  pickedItems,
+} from './catering';
+
+const contact = { name: 'Asha R', phone: '(206) 555-0101', email: 'Asha@Example.com ' };
+const good = {
+  contact,
+  answers: {
+    'event-date': '2026-12-20',
+    guests: '30 adults\n10 kids',
+    location: '98052',
+    'appetizers-veg': ['Mumbai Vada Pav', 'Punjabi Samosa'],
+    biryani: ['Veg Biryani'],
+  },
+};
+
+describe('the default form', () => {
+  it('passes its own check and keeps every question of the Google Form', () => {
+    const r = cleanCateringForm(DEFAULT_CATERING_FORM);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.form.questions).toHaveLength(DEFAULT_CATERING_FORM.questions.length);
+    expect(r.form.questions.filter((q) => q.type === 'choice')).toHaveLength(14);
+    expect(r.form.questions.find((q) => q.id === 'appetizers-veg')?.options).toHaveLength(19);
+    expect(r.form.questions.map((q) => q.role).filter(Boolean)).toEqual(['eventDate', 'guests', 'location']);
+  });
+  it('shows pick limits as hints', () => {
+    expect(pickHint({ type: 'choice', maxPicks: 4 })).toBe('Pick up to 4');
+    expect(pickHint({ type: 'choice', maxPicks: 1 })).toBe('Pick one');
+    expect(pickHint({ type: 'choice', maxPicks: null })).toBe('');
+    expect(pickHint({ type: 'text' })).toBe('');
+  });
+});
+
+describe('cleanCateringRequest', () => {
+  it('accepts a good request and cleans the contact', () => {
+    const r = cleanCateringRequest(DEFAULT_CATERING_FORM, good, '2026-12-04');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.request.contact).toEqual({ name: 'Asha R', phone: '2065550101', email: 'asha@example.com' });
+    expect(r.request.eventDate).toBe('2026-12-20');
+    expect(r.request.answers).toHaveLength(DEFAULT_CATERING_FORM.questions.length);
+    expect(answerByRole(r.request.answers, 'guests')).toBe('30 adults · 10 kids');
+    expect(pickedItems(r.request.answers)).toEqual([
+      { section: 'Appetizers (Vegetarian)', item: 'Mumbai Vada Pav' },
+      { section: 'Appetizers (Vegetarian)', item: 'Punjabi Samosa' },
+      { section: "Biryani's", item: 'Veg Biryani' },
+    ]);
+    // a copy of the options is stored with the answer
+    expect(r.request.answers.find((a) => a.questionId === 'biryani')?.options).toHaveLength(5);
+  });
+  it('refuses missing contact details and required answers', () => {
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, contact: { ...contact, name: ' ' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'name' });
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, contact: { ...contact, phone: '555-0101' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'phone' });
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, contact: { ...contact, email: 'nope' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'email' });
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, guests: '  ' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'guests' });
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, 'event-date': '' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'event-date' });
+  });
+  it('refuses past or impossible dates and too many picks', () => {
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, 'event-date': '2026-12-03' } }, '2026-12-04')).toMatchObject({ ok: false });
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, 'event-date': '2026-02-30' } }, '2026-12-04')).toMatchObject({ ok: false });
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, biryani: ['Veg Biryani', 'Chicken Biryani'] } }, '2026-12-04')).toMatchObject({ ok: false, field: 'biryani' });
+  });
+  it('drops picks that are not options and questions that do not exist', () => {
+    const r = cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, biryani: ['Pizza'], hacked: 'x' } }, '2026-12-04');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.request.answers.find((a) => a.questionId === 'biryani')?.value).toEqual([]);
+    expect(r.request.answers.some((a) => a.questionId === 'hacked')).toBe(false);
+  });
+  it('accepts a phone with a leading 1', () => {
+    expect(cleanPhone('+1 206 555 0101')).toBe('2065550101');
+    expect(cleanPhone('12345')).toBeNull();
+  });
+});
+
+describe('contact rules', () => {
+  const optional = { ...DEFAULT_CATERING_FORM, contact: { name: false, phone: true, email: false } };
+  it('lets optional boxes stay empty but still checks what is typed', () => {
+    const r = cleanCateringRequest(optional, { ...good, contact: { name: '', phone: '2065550101', email: '' } }, '2026-12-04');
+    expect(r.ok).toBe(true);
+    expect(cleanCateringRequest(optional, { ...good, contact: { name: '', phone: '2065550101', email: 'bad' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'email' });
+    expect(cleanCateringRequest(optional, { ...good, contact: { name: '', phone: '', email: 'a@b.co' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'phone' });
+  });
+  it('refuses a form where neither phone nor email is required, and treats old saves as all required', () => {
+    expect(cleanCateringForm({ ...DEFAULT_CATERING_FORM, contact: { name: true, phone: false, email: false } }).ok).toBe(false);
+    const old = { title: 'x', intro: '', questions: DEFAULT_CATERING_FORM.questions } as never;
+    expect(cleanCateringRequest(old, { ...good, contact: { name: 'Asha', phone: '2065550101', email: '' } }, '2026-12-04')).toMatchObject({ ok: false, field: 'email' });
+  });
+});
+
+describe('cleanCateringForm', () => {
+  it('keeps ids, makes new ones unique, caps the pick limit and drops duplicate options', () => {
+    const r = cleanCateringForm({
+      title: ' Party   Catering ',
+      contact: { name: true, phone: true, email: false },
+      intro: 'a\n\n\n\nb',
+      questions: [
+        { id: 'event-date', type: 'date', label: 'When?', required: true, role: 'eventDate' },
+        { type: 'choice', label: 'Sweets', options: ['Jalebi', 'jalebi', 'Ladoo', ''], maxPicks: 9 },
+        { type: 'choice', label: 'Sweets', options: ['Barfi'], maxPicks: '' },
+        { type: 'text', label: 'Venue', role: 'eventDate' },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.form.title).toBe('Party Catering');
+    expect(r.form.intro).toBe('a\n\nb');
+    expect(r.form.questions.map((q) => q.id)).toEqual(['event-date', 'sweets', 'sweets-2', 'venue']);
+    expect(r.form.questions[1].options).toEqual(['Jalebi', 'Ladoo']);
+    expect(r.form.questions[1].maxPicks).toBe(2);
+    expect(r.form.questions[2].maxPicks).toBeNull();
+    expect(r.form.questions[3].role).toBeUndefined(); // a text question cannot be the event date
+  });
+  it('refuses a form without title, questions or options', () => {
+    expect(cleanCateringForm({ title: '', questions: [{ type: 'text', label: 'a' }] }).ok).toBe(false);
+    expect(cleanCateringForm({ title: 'x', questions: [] }).ok).toBe(false);
+    expect(cleanCateringForm({ title: 'x', questions: [{ type: 'choice', label: 'a', options: [] }] }).ok).toBe(false);
+    expect(cleanCateringForm({ title: 'x', questions: [{ type: 'video', label: 'a' }] }).ok).toBe(false);
+  });
+});
+
+describe('agreed items', () => {
+  it('parses money', () => {
+    expect(parseMoney('45')).toBe(45);
+    expect(parseMoney('$1,250.5')).toBe(1250.5);
+    expect(parseMoney('')).toBeNull();
+    expect(parseMoney('abc')).toBeUndefined();
+    expect(parseMoney('1.234')).toBeUndefined();
+  });
+  it('cleans lines, drops empty ones and totals the priced ones', () => {
+    const r = cleanCateringItems([
+      { name: 'Paneer Tikka Sliders', quantity: '2', unit: 'tray', price: '65', note: '' },
+      { name: '', quantity: 1 },
+      { name: 'Mango Lassi', quantity: 40, unit: 'cup', price: '3.5' },
+      { name: 'Delivery & setup', quantity: 1, price: '' },
+    ]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.items).toHaveLength(3);
+    expect(itemsTotal(r.items)).toEqual({ total: 270, unpriced: 1 });
+  });
+  it('refuses a bad quantity or price', () => {
+    expect(cleanCateringItems([{ name: 'A', quantity: 0 }]).ok).toBe(false);
+    expect(cleanCateringItems([{ name: 'A', quantity: 'two' }]).ok).toBe(false);
+    expect(cleanCateringItems([{ name: 'A', quantity: 1, price: 'free' }]).ok).toBe(false);
+  });
+});
+
+describe('applyAnswerEdits', () => {
+  it('changes only the sent values and keeps picks inside the stored options', () => {
+    const r = cleanCateringRequest(DEFAULT_CATERING_FORM, good, '2026-12-04');
+    if (!r.ok) throw new Error('setup');
+    const e = applyAnswerEdits(r.request.answers, { 'event-date': '2026-12-27', biryani: ['Chicken Biryani', 'Veg Biryani', 'Pizza'] });
+    expect(e.ok).toBe(true);
+    if (!e.ok) return;
+    expect(e.eventDate).toBe('2026-12-27');
+    expect(e.answers.find((a) => a.questionId === 'biryani')?.value).toEqual(['Chicken Biryani', 'Veg Biryani']);
+    expect(e.answers.find((a) => a.questionId === 'guests')?.value).toBe('30 adults\n10 kids');
+    expect(applyAnswerEdits(r.request.answers, { 'event-date': 'soon' }).ok).toBe(false);
+  });
+});
