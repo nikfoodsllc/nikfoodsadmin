@@ -11,7 +11,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  InputAdornment,
   MenuItem,
   Paper,
   TextField,
@@ -28,11 +27,8 @@ import {
   CATERING_STATUSES,
   CATERING_STATUS_LABEL,
   LIMITS,
-  formatMoney,
   formatPhone,
   isDay,
-  lineTotal,
-  parseMoney,
   pickedItems,
   type CateringAnswer,
   type CateringStatus,
@@ -47,20 +43,18 @@ interface ItemDraft {
   name: string;
   quantity: string;
   unit: string;
-  price: string;
   note: string;
 }
 
 let keySeq = 1;
-const toDraft = (i: { name: string; quantity: number; unit: string; price: number | null; note: string }): ItemDraft => ({
+const toDraft = (i: { name: string; quantity: number; unit: string; note: string }): ItemDraft => ({
   key: keySeq++,
   name: i.name,
   quantity: String(i.quantity),
   unit: i.unit,
-  price: i.price === null ? '' : String(i.price),
   note: i.note,
 });
-const emptyDraft = (name = ''): ItemDraft => ({ key: keySeq++, name, quantity: '1', unit: '', price: '', note: '' });
+const emptyDraft = (name = ''): ItemDraft => ({ key: keySeq++, name, quantity: '1', unit: '', note: '' });
 
 const dayToDate = (day: string) => (isDay(day) ? new Date(`${day}T12:00:00`) : null);
 const dateToDay = (d: Date | null) =>
@@ -79,7 +73,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 }
 
 /**
- * One catering request: the customer's answers (editable), the status, the final agreed items (free text, with price) and the
+ * One catering request: the customer's answers (editable), the status, the final agreed items (free text, no prices) and the
  * team's notes. One Save button sends every change at once.
  */
 export default function RequestDialog({
@@ -110,24 +104,12 @@ export default function RequestDialog({
   const [confirmClose, setConfirmClose] = useState(false);
 
   const snapshot = useMemo(
-    () => JSON.stringify({ status: request.status, contact: { name: request.contact.name, phone: formatPhone(request.contact.phone), email: request.contact.email }, answers: Object.fromEntries(request.answers.map((a) => [a.questionId, a.value])), items: request.items.map(({ name, quantity, unit, price, note }) => ({ name, quantity: String(quantity), unit, price: price === null ? '' : String(price), note })), notes: request.notes }),
+    () => JSON.stringify({ status: request.status, contact: { name: request.contact.name, phone: formatPhone(request.contact.phone), email: request.contact.email }, answers: Object.fromEntries(request.answers.map((a) => [a.questionId, a.value])), items: request.items.map(({ name, quantity, unit, note }) => ({ name, quantity: String(quantity), unit, note })), notes: request.notes }),
     [request]
   );
-  const current = JSON.stringify({ status, contact, answers, items: items.map(({ name, quantity, unit, price, note }) => ({ name, quantity, unit, price, note })), notes });
+  const current = JSON.stringify({ status, contact, answers, items: items.map(({ name, quantity, unit, note }) => ({ name, quantity, unit, note })), notes });
   const dirty = current !== snapshot;
 
-  const total = useMemo(() => {
-    let cents = 0;
-    let unpriced = 0;
-    for (const i of items) {
-      if (!i.name.trim()) continue;
-      const price = parseMoney(i.price);
-      const qty = Number(i.quantity || 1);
-      if (price === null || price === undefined || !Number.isFinite(qty)) unpriced += 1;
-      else cents += Math.round((lineTotal({ quantity: qty, price }) ?? 0) * 100);
-    }
-    return { total: cents / 100, unpriced };
-  }, [items]);
 
   const picks = pickedItems(request.answers.map((a) => ({ ...a, value: answers[a.questionId] ?? a.value })));
   const missingPicks = picks.filter((p) => !items.some((i) => i.name.trim().toLowerCase() === p.item.toLowerCase()));
@@ -294,32 +276,23 @@ export default function RequestDialog({
             }
           >
             {items.length === 0 ? (
-              <Typography sx={{ fontSize: 14, color: '#6B7280' }}>No items yet. Add what was agreed with the customer, with quantities and prices.</Typography>
+              <Typography sx={{ fontSize: 14, color: '#6B7280' }}>No items yet. Add what was agreed with the customer, with quantities.</Typography>
             ) : (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                 {items.map((i, index) => {
-                  const price = parseMoney(i.price);
                   const qty = Number(i.quantity || 1);
-                  const lt = price !== null && price !== undefined && Number.isFinite(qty) ? lineTotal({ quantity: qty, price }) : null;
                   return (
-                    <Box key={i.key} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr 1fr auto', sm: 'minmax(0,3fr) 80px 100px 110px 90px auto' }, gap: 1, alignItems: 'center', pb: 1, borderBottom: index < items.length - 1 ? '1px dashed #E5E7EB' : 'none' }}>
+                    <Box key={i.key} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr auto', sm: 'minmax(0,3fr) 90px 130px auto' }, gap: 1, alignItems: 'center', pb: 1, borderBottom: index < items.length - 1 ? '1px dashed #E5E7EB' : 'none' }}>
                       <TextField size="small" label="Item" value={i.name} onChange={(e) => setItem(i.key, { name: e.target.value })} inputProps={{ maxLength: LIMITS.itemName }} sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }} />
                       <TextField size="small" label="Qty" value={i.quantity} onChange={(e) => setItem(i.key, { quantity: e.target.value })} inputProps={{ inputMode: 'decimal' }} error={!Number.isFinite(qty) || qty <= 0} />
                       <TextField size="small" label="Unit" placeholder="tray" value={i.unit} onChange={(e) => setItem(i.key, { unit: e.target.value })} inputProps={{ maxLength: LIMITS.unit }} />
-                      <TextField size="small" label="Price each" value={i.price} onChange={(e) => setItem(i.key, { price: e.target.value })} error={price === undefined} InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }} inputProps={{ inputMode: 'decimal' }} sx={{ gridColumn: { xs: '1 / 3', sm: 'auto' } }} />
-                      <Typography sx={{ fontWeight: 700, fontSize: 14, textAlign: 'right', gridColumn: { xs: '3 / 4', sm: 'auto' } }}>{lt === null ? '–' : formatMoney(lt)}</Typography>
-                      <IconButton aria-label={`Remove ${i.name || 'item'}`} size="small" onClick={() => setItems((list) => list.filter((x) => x.key !== i.key))} sx={{ gridRow: { xs: 2, sm: 'auto' }, gridColumn: { xs: 4, sm: 'auto' } }}>
+                      <IconButton aria-label={`Remove ${i.name || 'item'}`} size="small" onClick={() => setItems((list) => list.filter((x) => x.key !== i.key))} sx={{ gridRow: { xs: 2, sm: 'auto' }, gridColumn: { xs: 3, sm: 'auto' } }}>
                         <IconTrash size={17} />
                       </IconButton>
                       <TextField size="small" placeholder="Note (optional)" value={i.note} onChange={(e) => setItem(i.key, { note: e.target.value })} inputProps={{ maxLength: LIMITS.itemNote }} sx={{ gridColumn: '1 / -1' }} />
                     </Box>
                   );
                 })}
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: 1, pt: 0.5 }}>
-                  <Typography sx={{ color: '#6B7280', fontSize: 14 }}>Total</Typography>
-                  <Typography sx={{ fontWeight: 800, fontSize: 18 }}>{formatMoney(total.total)}</Typography>
-                </Box>
-                {total.unpriced > 0 && <Typography sx={{ textAlign: 'right', fontSize: 12.5, color: '#92400E' }}>{total.unpriced} item{total.unpriced === 1 ? '' : 's'} not priced yet</Typography>}
               </Box>
             )}
           </Section>

@@ -9,7 +9,7 @@ import {
   cleanLine,
   cleanPhone,
   isEmail,
-  itemsTotal,
+  statusOf,
   type CateringAnswer,
   type CateringContact,
   type CateringForm,
@@ -44,21 +44,18 @@ export interface CateringRequestDoc {
 
 /** what the admin screens get */
 export function toCateringRequest(d: CateringRequestDoc) {
-  const { total, unpriced } = itemsTotal(d.items ?? []);
   return {
     id: String(d._id),
     requestNo: d.requestNo,
-    status: d.status,
+    status: statusOf(d.status),
     source: d.source,
     contact: d.contact,
     eventDate: d.eventDate ?? '',
     guests: answerByRole(d.answers ?? [], 'guests'),
     location: answerByRole(d.answers ?? [], 'location'),
     answers: d.answers ?? [],
-    items: d.items ?? [],
+    items: (d.items ?? []).map(({ name, quantity, unit, note }) => ({ name, quantity, unit, note })),
     notes: d.notes ?? '',
-    total,
-    unpriced,
     teamEmail: d.teamEmail ? { sentAt: d.teamEmail.sentAt ? new Date(d.teamEmail.sentAt).toISOString() : undefined, error: d.teamEmail.error } : undefined,
     createdAt: new Date(d.createdAt).toISOString(),
     updatedAt: new Date(d.updatedAt).toISOString(),

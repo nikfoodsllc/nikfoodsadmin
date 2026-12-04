@@ -16,7 +16,6 @@ export const DARK = { bgcolor: '#1F1712', '&:hover': { bgcolor: '#3A2A1E' } };
 export const STATUS_COLOR: Record<CateringStatus, { bg: string; fg: string }> = {
   new: { bg: '#DBEAFE', fg: '#1E40AF' },
   contacted: { bg: '#E0E7FF', fg: '#3730A3' },
-  quoted: { bg: '#FEF3C7', fg: '#92400E' },
   confirmed: { bg: '#DCFCE7', fg: '#166534' },
   completed: { bg: '#F3F4F6', fg: '#374151' },
   cancelled: { bg: '#FEE2E2', fg: '#991B1B' },
