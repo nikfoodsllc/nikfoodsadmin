@@ -69,25 +69,24 @@ export interface CateringAnswer {
   value: string | string[];
 }
 
-export const CATERING_STATUSES = ['new', 'contacted', 'quoted', 'confirmed', 'completed', 'cancelled'] as const;
+export const CATERING_STATUSES = ['new', 'contacted', 'confirmed', 'completed', 'cancelled'] as const;
 export type CateringStatus = (typeof CATERING_STATUSES)[number];
+/** a stored status the screens can show (an old 'quoted' from the first release reads as contacted) */
+export const statusOf = (value: unknown): CateringStatus => (CATERING_STATUSES.includes(value as CateringStatus) ? (value as CateringStatus) : value === 'quoted' ? 'contacted' : 'new');
 export const CATERING_STATUS_LABEL: Record<CateringStatus, string> = {
   new: 'New',
   contacted: 'Contacted',
-  quoted: 'Quote sent',
   confirmed: 'Confirmed',
   completed: 'Completed',
   cancelled: 'Cancelled',
 };
 
-/** One line of the final, agreed catering order. Free text: not linked to the food menu. */
+/** One line of the final, agreed catering order. Free text: not linked to the food menu. No prices: the team only collects what was agreed. */
 export interface CateringItem {
   name: string;
   quantity: number;
   /** "tray", "pcs", "person"... */
   unit: string;
-  /** price for one unit, dollars; null = not priced yet */
-  price: number | null;
   note: string;
 }
 
@@ -124,7 +123,7 @@ const pick = (id: string, label: string, maxPicks: number | null, options: strin
 export const DEFAULT_CATERING_FORM: CateringForm = {
   title: 'Catering',
   intro:
-    'Fresh • Flavorful • Memorable\n\nMorning, afternoon or evening, we’ll take care of it. Pick what you’d love to serve your guests and we’ll curate the menu and send you a custom quote.',
+    'Fresh • Flavorful • Memorable\n\nMorning, afternoon or evening, we’ll take care of it. Pick what you’d love to serve your guests and we’ll curate the menu with you.',
   contact: { ...DEFAULT_CONTACT_RULES },
   questions: [
     q('event-date', 'date', 'Event date', { required: true, role: 'eventDate' }),
@@ -438,18 +437,6 @@ export function pickedItems(answers: CateringAnswer[]): Array<{ section: string;
 
 // ---------- the agreed order (admin) ----------
 
-/** money text to dollars (2 decimals); null for empty; undefined for junk */
-export function parseMoney(value: unknown): number | null | undefined {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 && value <= 1_000_000 ? Math.round(value * 100) / 100 : undefined;
-  if (typeof value !== 'string') return undefined;
-  const text = value.replace(/[$,\s]/g, '');
-  if (!text) return null;
-  if (!/^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(text)) return undefined;
-  const n = Number(text);
-  return n <= 1_000_000 ? Math.round(n * 100) / 100 : undefined;
-}
-
 /** Cleans the agreed items sent by the admin; empty lines (no name) are dropped. */
 export function cleanCateringItems(raw: unknown): { ok: true; items: CateringItem[] } | { ok: false; error: string } {
   if (!Array.isArray(raw)) return { ok: false, error: 'Items are missing.' };
@@ -462,30 +449,11 @@ export function cleanCateringItems(raw: unknown): { ok: true; items: CateringIte
     if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 10000 || Math.round(quantity * 100) !== quantity * 100) {
       return { ok: false, error: `Line ${index + 1} (${name}): quantity must be a number above 0.` };
     }
-    const price = parseMoney(row.price);
-    if (price === undefined) return { ok: false, error: `Line ${index + 1} (${name}): enter a price like 45 or 45.50.` };
-    items.push({ name, quantity, unit: cleanLine(row.unit, LIMITS.unit), price, note: cleanLine(row.note, LIMITS.itemNote) });
+    items.push({ name, quantity, unit: cleanLine(row.unit, LIMITS.unit), note: cleanLine(row.note, LIMITS.itemNote) });
   }
   if (items.length > LIMITS.items) return { ok: false, error: `Use at most ${LIMITS.items} items.` };
   return { ok: true, items };
 }
-
-export const lineTotal = (item: Pick<CateringItem, 'quantity' | 'price'>): number | null =>
-  item.price === null ? null : Math.round(item.quantity * item.price * 100) / 100;
-
-/** sum of the priced lines, and how many lines still have no price */
-export function itemsTotal(items: CateringItem[]): { total: number; unpriced: number } {
-  let cents = 0;
-  let unpriced = 0;
-  for (const item of items) {
-    const t = lineTotal(item);
-    if (t === null) unpriced += 1;
-    else cents += Math.round(t * 100);
-  }
-  return { total: cents / 100, unpriced };
-}
-
-export const formatMoney = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /**
  * An admin's edit of a request's answers: the stored question list stays (labels, types, options), only the values change.
