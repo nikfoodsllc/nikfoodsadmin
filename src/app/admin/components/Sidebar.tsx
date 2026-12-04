@@ -41,7 +41,7 @@ import { IconMessage2,
   IconDeviceMobile,
   IconUserCheck,
   IconPhoto,
-  IconSpeakerphone, IconGripVertical, IconArrowsSort, IconLayoutDashboard, IconSoup, IconListDetails, IconSortDescending, IconReceipt2 } from '@tabler/icons-react';
+  IconSpeakerphone, IconGripVertical, IconArrowsSort, IconLayoutDashboard, IconSoup, IconListDetails, IconSortDescending, IconReceipt2, IconConfetti } from '@tabler/icons-react';
 import Image from 'next/image';
 import { useAuth } from '@/contexts/AuthContext';
 import { applySidebarOrder, entryKey, isDefaultSidebarOrder, moveSidebarEntry, sidebarOrderOf } from '@/utils/sidebarOrder';
@@ -71,6 +71,7 @@ const adminNavItems: NavItem[] = [
       { title: 'Create Offline Order', href: '/admin/create-order', icon: IconShoppingCartPlus },
       { title: 'Abandoned Checkout', href: '/admin/abandoned-checkouts', icon: IconShoppingCartOff },
       { title: 'Store Credit', href: '/admin/store-credit', icon: IconCoin },
+      { title: 'Catering', href: '/admin/catering', icon: IconConfetti },
     ],
   },
   {
