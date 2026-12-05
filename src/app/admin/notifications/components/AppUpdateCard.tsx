@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { IconDeviceMobileUp } from '@tabler/icons-react';
+import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { IconClock, IconDeviceMobileUp, IconSend } from '@tabler/icons-react';
+import { addDays, pacificLocalToIso, pacificText, pacificToday } from '@/utils/communication';
 
 type Call = (path: string, method?: string, payload?: unknown) => Promise<{ ok: boolean; status: number; json: Record<string, any> }>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -25,6 +26,8 @@ const STORE_NAME: Record<Store, string> = { ios: 'the App Store', android: 'Goog
  * own version and its own notification. Phones on an older version get
  * (1) an "Update available" bar inside the app (versions that have it), and (2) this notification when the admin presses Send.
  * Tapping the notification opens the App Store (versions that have it). Older versions just open the app.
+ * Schedule: the notice waits in the Scheduled list and goes out at the chosen time (Pacific) to the phones still on an older version
+ * then; when everyone has updated by that time, nothing is sent.
  */
 export default function AppUpdateCard({ call, mode, onSent }: { call: Call; mode?: string; onSent?: () => void }) {
   const [store, setStore] = useState<Store>('ios');
@@ -37,6 +40,10 @@ export default function AppUpdateCard({ call, mode, onSent }: { call: Call; mode
   const [message, setMessage] = useState<{ severity: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<false | 'first' | 'again'>(false);
   const [againText, setAgainText] = useState('');
+  const [timing, setTiming] = useState<'now' | 'later'>('now');
+  const [local, setLocal] = useState('');
+  const scheduledIso = timing === 'later' ? pacificLocalToIso(local) : null;
+  const timeOk = timing === 'now' || Boolean(scheduledIso && Date.parse(scheduledIso) > Date.now() + 2 * 60_000);
 
   const load = useCallback(async () => {
     const r = await call('app-update');
@@ -68,7 +75,21 @@ export default function AppUpdateCard({ call, mode, onSent }: { call: Call; mode
     } else setMessage({ severity: 'error', text: r.json.error || 'Could not save' });
   };
 
+  const schedule = async () => {
+    setBusy(true);
+    const r = await call('scheduled', 'POST', { kind: 'update', platform: store, title, body, sendAt: scheduledIso });
+    setBusy(false);
+    setConfirm(false);
+    if (r.ok) {
+      setMessage({ severity: 'success', text: `Scheduled for ${pacificText(scheduledIso ?? '')} Pacific. It goes to the ${store === 'android' ? 'Android' : 'iPhone'} phones still on an older version then. See Scheduled above to cancel it.` });
+      setLocal('');
+      setTiming('now');
+      onSent?.();
+    } else setMessage({ severity: 'error', text: r.json.error || 'Could not schedule' });
+  };
+
   const send = async (again: boolean) => {
+    if (timing === 'later' && !again) return schedule();
     setBusy(true);
     const r = await call('app-update', 'POST', { title, body, platform: store, ...(again ? { confirmAgain: true } : {}) });
     setBusy(false);
@@ -122,25 +143,66 @@ export default function AppUpdateCard({ call, mode, onSent }: { call: Call; mode
       <TextField fullWidth label="Title" value={title} onChange={(e) => setTitle(e.target.value)} size="small" sx={{ mb: 1.5 }} error={title.length > 40} helperText={`${title.length}/40`} />
       <TextField fullWidth multiline minRows={2} label="Message" value={body} onChange={(e) => setBody(e.target.value)} size="small" error={body.length > 150} helperText={`${body.length}/150`} />
 
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 2 }}>
-        <Button variant="contained" color="warning" disabled={!textOk || busy || older === 0 || !saved || versionChanged || mode === 'off'} onClick={() => setConfirm('first')} sx={{ textTransform: 'none', fontWeight: 700 }}>
-          Send to {older} phone{older === 1 ? '' : 's'} on an older version
+      <Typography sx={{ fontSize: 13, fontWeight: 700, mt: 2, mb: 0.75 }}>When</Typography>
+      <ToggleButtonGroup
+        exclusive
+        fullWidth
+        size="small"
+        color="warning"
+        value={timing}
+        onChange={(_, v: 'now' | 'later' | null) => {
+          if (v) setTiming(v);
+        }}
+        sx={{ mb: 1, maxWidth: 520 }}
+        aria-label="When to send the update notification"
+      >
+        <ToggleButton value="now" sx={{ textTransform: 'none', fontWeight: 700, gap: 0.75 }}>
+          <IconSend size={17} /> Send now
+        </ToggleButton>
+        <ToggleButton value="later" sx={{ textTransform: 'none', fontWeight: 700, gap: 0.75 }}>
+          <IconClock size={17} /> Schedule
+        </ToggleButton>
+      </ToggleButtonGroup>
+      {timing === 'later' && (
+        <Box sx={{ mb: 1 }}>
+          <TextField label="Send at (Pacific time)" type="datetime-local" size="small" value={local} onChange={(e) => setLocal(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: '100%', maxWidth: 260 }} />
+          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 1 }}>
+            {[['Tomorrow 9 AM', '09:00'], ['Tomorrow 12 PM', '12:00'], ['Tomorrow 5 PM', '17:00']].map(([label, time]) => (
+              <Chip key={time} label={label} size="small" variant="outlined" onClick={() => setLocal(`${addDays(pacificToday(), 1)}T${time}`)} sx={{ fontWeight: 600 }} />
+            ))}
+          </Box>
+          {local && !timeOk && <Typography sx={{ color: '#B91C1C', fontSize: 13, mt: 0.75 }}>Pick a time at least 2 minutes from now.</Typography>}
+          {scheduledIso && timeOk && (
+            <Typography sx={{ color: '#6B7280', fontSize: 13, mt: 0.75 }}>
+              Goes out {pacificText(scheduledIso)} Pacific to the phones still on a version older than {saved || 'the saved one'} at that time.
+            </Typography>
+          )}
+        </Box>
+      )}
+
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+        <Button variant="contained" color="warning" startIcon={timing === 'later' ? <IconClock size={18} /> : undefined} disabled={!textOk || busy || older === 0 || !saved || versionChanged || mode === 'off' || !timeOk} onClick={() => setConfirm('first')} sx={{ textTransform: 'none', fontWeight: 700 }}>
+          {timing === 'later' ? 'Schedule' : 'Send'} to {older} phone{older === 1 ? '' : 's'} on an older version
         </Button>
       </Box>
       {versionChanged && saved !== '' && <Typography sx={{ color: '#92400E', fontSize: 13, mt: 1 }}>Save the new version first, then send.</Typography>}
       {saved && older === 0 && <Typography sx={{ color: '#6B7280', fontSize: 13, mt: 1 }}>Every phone with the app is already on {saved} or newer.</Typography>}
 
       <Dialog open={Boolean(confirm)} onClose={() => !busy && setConfirm(false)}>
-        <DialogTitle>{confirm === 'again' ? 'Send again?' : 'Send this notification?'}</DialogTitle>
+        <DialogTitle>{confirm === 'again' ? 'Send again?' : timing === 'later' ? 'Schedule this notification?' : 'Send this notification?'}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {confirm === 'again' ? againText : `It goes to ${older} ${store === 'android' ? 'Android' : 'iPhone'} phone${older === 1 ? '' : 's'} on a version older than ${saved}. "${title}": ${body}`}
+            {confirm === 'again'
+              ? againText
+              : timing === 'later'
+                ? `It goes out ${pacificText(scheduledIso ?? '')} Pacific to the ${store === 'android' ? 'Android' : 'iPhone'} phones still on a version older than ${saved} then (${older} right now). "${title}": ${body}`
+                : `It goes to ${older} ${store === 'android' ? 'Android' : 'iPhone'} phone${older === 1 ? '' : 's'} on a version older than ${saved}. "${title}": ${body}`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirm(false)} disabled={busy} sx={{ textTransform: 'none' }}>Cancel</Button>
           <Button onClick={() => void send(confirm === 'again')} color="warning" variant="contained" disabled={busy} sx={{ textTransform: 'none', fontWeight: 700 }}>
-            {confirm === 'again' ? 'Send anyway' : 'Send'}
+            {confirm === 'again' ? 'Send anyway' : timing === 'later' ? 'Schedule' : 'Send'}
           </Button>
         </DialogActions>
       </Dialog>

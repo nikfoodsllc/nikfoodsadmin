@@ -42,6 +42,8 @@ interface Scheduled {
   status: 'scheduled' | 'sending' | 'sent' | 'failed' | 'missed' | 'cancelled';
   audience: 'all' | 'specific';
   chosen: number;
+  kind?: 'menu' | 'update';
+  platform?: 'ios' | 'android';
   by: string;
   error?: string;
 }
@@ -397,7 +399,11 @@ export default function NotificationsPage({ view = 'send' }: { view?: 'send' | '
                 <Typography sx={{ fontWeight: 700, fontSize: 14, wordBreak: 'break-word' }}>{sc.title}</Typography>
                 <Typography sx={{ fontSize: 13, color: '#374151', wordBreak: 'break-word' }}>{sc.body}</Typography>
                 <Typography sx={{ fontSize: 12, color: '#6B7280' }}>
-                  {sc.audience === 'specific' ? `To ${sc.chosen} chosen customer${sc.chosen === 1 ? '' : 's'}` : 'To all customers'}
+                  {sc.kind === 'update'
+                    ? `App update · ${sc.platform === 'android' ? 'Android' : 'iPhone'} phones on an older version`
+                    : sc.audience === 'specific'
+                      ? `To ${sc.chosen} chosen customer${sc.chosen === 1 ? '' : 's'}`
+                      : 'To all customers'}
                   {sc.by ? ` · ${sc.by}` : ''}
                 </Typography>
               </Box>
