@@ -4,6 +4,8 @@ import {
   DEFAULT_CATERING_FORM,
   answerByRole,
   itemsTotal,
+  seedMenuItems,
+  type CateringMenuItem,
   cleanCateringForm,
   statusOf,
   type CateringAnswer,
@@ -17,6 +19,7 @@ import {
  * Catering storage, shared with the website (livesite src/lib/server/catering.ts writes the same documents):
  *   cateringForm      one document _id 'main': the form customers fill in
  *   cateringRequests  one document per request
+ *   cateringItems     the Catering Menu: the choices of the form's menu sections, with the team's prices (never shown to customers)
  */
 export const FORM_COLLECTION = 'cateringForm';
 export const REQUESTS_COLLECTION = 'cateringRequests';
@@ -107,3 +110,60 @@ export async function requestsCollection() {
   return col;
 }
 
+// ---------- the Catering Menu ----------
+
+export const MENU_COLLECTION = 'cateringItems';
+
+export interface CateringMenuDoc {
+  _id: ObjectId;
+  name: string;
+  questionId: string;
+  mark: 'veg' | 'nonveg' | null;
+  unit: string;
+  price: number | null;
+  available: boolean;
+  sequence: number;
+  seeded?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export async function menuCollection() {
+  return db.getDb().then((d) => d.collection<CateringMenuDoc>(MENU_COLLECTION));
+}
+
+export const toMenuItem = (d: CateringMenuDoc): CateringMenuItem => ({
+  id: String(d._id),
+  name: d.name,
+  questionId: d.questionId,
+  mark: d.mark ?? null,
+  unit: d.unit ?? '',
+  price: typeof d.price === 'number' ? d.price : null,
+  available: d.available !== false,
+  sequence: Number(d.sequence ?? 0),
+});
+
+/**
+ * The first time the menu is opened it is filled from the form's menu sections (their typed choices). It runs only while the
+ * collection is empty; a marker document stops two admins filling it twice.
+ */
+export async function ensureMenuSeeded(): Promise<void> {
+  const col = await menuCollection();
+  if ((await col.estimatedDocumentCount()) > 0) return;
+  const markers = await db.getDb().then((d) => d.collection<{ _id: string; at: Date }>(FORM_COLLECTION));
+  try {
+    await markers.insertOne({ _id: 'menu-seeded', at: new Date() });
+  } catch {
+    return; // someone else is filling it (or it was filled and then emptied on purpose)
+  }
+  const { form } = await loadSavedForm();
+  const now = new Date();
+  const docs = seedMenuItems(form).map((i) => ({ ...i, _id: new ObjectId(), seeded: true, createdAt: now, updatedAt: now }));
+  if (docs.length) await col.insertMany(docs);
+}
+
+export async function loadMenu(): Promise<CateringMenuItem[]> {
+  const col = await menuCollection();
+  const docs = await col.find({}).sort({ questionId: 1, sequence: 1, name: 1 }).toArray();
+  return docs.map(toMenuItem);
+}

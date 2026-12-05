@@ -28,6 +28,27 @@ export interface CateringQuestion {
   /** choice questions: most picks allowed (1 = pick one); empty = any number */
   maxPicks?: number | null;
   role?: CateringRole;
+  /** choice questions: the choices come from the Catering Menu (items of this section), not from `options` */
+  fromMenu?: boolean;
+  /** filled in when the menu is applied: veg / non-veg mark per option (customer page) */
+  optionMarks?: Record<string, MenuMark>;
+}
+
+export type MenuMark = 'veg' | 'nonveg';
+
+/** One item of the Catering Menu (Admin > Catering > Menu). Prices are for the team only (never sent to the customer page). */
+export interface CateringMenuItem {
+  id: string;
+  name: string;
+  /** the form question (menu section) it belongs to */
+  questionId: string;
+  mark: MenuMark | null;
+  /** "tray", "pcs", "person"... */
+  unit: string;
+  /** price for one unit, dollars; null = not priced yet */
+  price: number | null;
+  available: boolean;
+  sequence: number;
 }
 
 /** which contact boxes must be filled (the boxes are always shown); phone or email must stay required */
@@ -122,7 +143,7 @@ const q = (id: string, type: CateringQuestionType, label: string, extra: Partial
   ...extra,
 });
 const pick = (id: string, label: string, maxPicks: number | null, options: string[], help?: string): CateringQuestion =>
-  q(id, 'choice', label, { options, maxPicks, ...(help ? { help } : {}) });
+  q(id, 'choice', label, { options, maxPicks, fromMenu: true, ...(help ? { help } : {}) });
 
 /** The team's Google Form (Dec 2026), question for question. */
 export const DEFAULT_CATERING_FORM: CateringForm = {
@@ -133,7 +154,7 @@ export const DEFAULT_CATERING_FORM: CateringForm = {
   questions: [
     q('event-date', 'date', 'Event date', { required: true, role: 'eventDate' }),
     q('event-time', 'time', 'Event time', { required: true, role: 'eventTime' }),
-    { ...pick('service', 'Delivery or pickup', 1, ['Delivery', 'Pickup', 'Undecided']), required: true, role: 'service' },
+    { ...pick('service', 'Delivery or pickup', 1, ['Delivery', 'Pickup', 'Undecided']), required: true, role: 'service', fromMenu: false },
     q('guests', 'paragraph', 'Guest count', { required: true, role: 'guests', help: 'Adults, kids under 12, veg and non-veg eaters' }),
     q('location', 'address', 'Delivery location', { role: 'location', help: 'Zip code works' }),
     pick('appetizers-veg', 'Appetizers (Vegetarian)', 4, [
@@ -362,7 +383,17 @@ export function cleanCateringForm(raw: unknown): { ok: true; form: CateringForm 
         question.role = role;
       }
     }
-    if (type === 'choice') {
+    if (type === 'choice' && x.fromMenu === true && x.role !== 'service') {
+      // a Catering Menu section: its choices live in the menu; the options stored here are only the starting list
+      question.fromMenu = true;
+      const seen = new Set<string>();
+      question.options = (Array.isArray(x.options) ? x.options : [])
+        .map((o) => cleanLine(o, LIMITS.option))
+        .filter((o) => o && !seen.has(o.toLowerCase()) && seen.add(o.toLowerCase()))
+        .slice(0, LIMITS.options);
+      const max = Number(x.maxPicks);
+      question.maxPicks = x.maxPicks === null || x.maxPicks === undefined || x.maxPicks === '' || !Number.isInteger(max) || max <= 0 ? null : max;
+    } else if (type === 'choice') {
       const seen = new Set<string>();
       const options: string[] = [];
       for (const o of Array.isArray(x.options) ? x.options : []) {
@@ -381,6 +412,68 @@ export function cleanCateringForm(raw: unknown): { ok: true; form: CateringForm 
     questions.push(question);
   }
   return { ok: true, form: { title, intro, contact, questions } };
+}
+
+// ---------- the Catering Menu ----------
+
+const NONVEG_WORDS = /\b(chicken|mutton|lamb|goat|fish|egg|eggs|prawn|prawns|shrimp|meat|keema|murgh)\b/i;
+
+/** Starting veg / non-veg mark: non-veg when the section or the item says so, otherwise veg (the team can change it). */
+export function guessMark(sectionLabel: string, itemName: string): MenuMark {
+  if (NONVEG_WORDS.test(itemName)) return 'nonveg';
+  if (/non[-\s]?veg/i.test(sectionLabel) && !/\b(paneer|veg|aloo|dal)\b/i.test(itemName)) return 'nonveg';
+  return 'veg';
+}
+
+/** The first Catering Menu, made from the form's menu sections (their typed choices), in form order. */
+export function seedMenuItems(form: CateringForm): Array<Omit<CateringMenuItem, 'id'>> {
+  const out: Array<Omit<CateringMenuItem, 'id'>> = [];
+  for (const question of form.questions) {
+    if (question.type !== 'choice' || !question.fromMenu) continue;
+    (question.options ?? []).forEach((name, index) => {
+      out.push({ name, questionId: question.id, mark: guessMark(question.label, name), unit: '', price: null, available: true, sequence: index });
+    });
+  }
+  return out;
+}
+
+/** Checks a menu item sent by the admin (the section must be a menu section of the form). */
+export function cleanMenuItem(
+  raw: unknown,
+  form: CateringForm
+): { ok: true; item: Omit<CateringMenuItem, 'id' | 'sequence'> } | { ok: false; error: string } {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const name = cleanLine(r.name, LIMITS.option);
+  if (name.length < 2) return { ok: false, error: 'Give the item a name.' };
+  const section = form.questions.find((qq) => qq.id === r.questionId && qq.type === 'choice' && qq.fromMenu);
+  if (!section) return { ok: false, error: 'Pick a menu section.' };
+  const price = parseMoney(r.price);
+  if (price === undefined) return { ok: false, error: 'Enter a price like 45 or 45.50.' };
+  const mark = r.mark === 'veg' || r.mark === 'nonveg' ? r.mark : null;
+  return { ok: true, item: { name, questionId: section.id, mark, unit: cleanLine(r.unit, LIMITS.unit), price, available: r.available !== false } };
+}
+
+/**
+ * The form customers see: each menu section's choices are its available Catering Menu items (in menu order, with veg / non-veg
+ * marks); a section with no available item is left out. `menuStarted` false = the menu was never set up yet: the sections keep
+ * their typed choices.
+ * Prices are never copied into the form.
+ */
+export function applyMenu(form: CateringForm, items: CateringMenuItem[], menuStarted: boolean): CateringForm {
+  if (!menuStarted) return form;
+  return {
+    ...form,
+    questions: form.questions.flatMap((question) => {
+      if (question.type !== 'choice' || !question.fromMenu) return [question];
+      const mine = items.filter((i) => i.questionId === question.id && i.available).sort((a, b) => a.sequence - b.sequence || a.name.localeCompare(b.name));
+      const options = [...new Set(mine.map((i) => i.name))];
+      const optionMarks: Record<string, MenuMark> = {};
+      for (const i of mine) if (i.mark) optionMarks[i.name] = i.mark;
+      // a section with nothing available is left off the page
+      if (options.length === 0) return [];
+      return [{ ...question, options, optionMarks, maxPicks: question.maxPicks ? Math.min(question.maxPicks, options.length) : null }];
+    }),
+  };
 }
 
 // ---------- a customer's answers ----------
