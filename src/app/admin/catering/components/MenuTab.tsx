@@ -182,7 +182,10 @@ export default function MenuTab({ token, onToast }: { token: string | null; onTo
                   </Typography>
                 </Box>
                 <Tooltip title={item.available ? 'Available (shown to customers)' : 'Not available (hidden)'}>
-                  <Switch size="small" checked={item.available} onChange={(e) => void quick(item, { available: e.target.checked })} inputProps={{ 'aria-label': `${item.name} available` }} />
+                  {/* the span takes the tooltip's label, so the switch keeps its own ("<item> available") */}
+                  <span>
+                    <Switch size="small" checked={item.available} onChange={(e) => void quick(item, { available: e.target.checked })} inputProps={{ 'aria-label': `${item.name} available` }} />
+                  </span>
                 </Tooltip>
                 <IconButton size="small" aria-label="Move up" disabled={index === 0 || shown.length !== all.length} onClick={() => void move(item, 'up')} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}><IconArrowUp size={16} /></IconButton>
                 <IconButton size="small" aria-label="Move down" disabled={index === shown.length - 1 || shown.length !== all.length} onClick={() => void move(item, 'down')} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}><IconArrowDown size={16} /></IconButton>
