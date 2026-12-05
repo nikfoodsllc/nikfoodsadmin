@@ -7,11 +7,14 @@
  * A request stores a copy of every question with its answer, so editing the form later never changes old requests.
  */
 
-/** address = one line, typed or picked from the Google address lookup (the same one the website's address form uses) */
-export type CateringQuestionType = 'date' | 'text' | 'address' | 'paragraph' | 'choice';
-export const CATERING_QUESTION_TYPES: CateringQuestionType[] = ['date', 'text', 'address', 'paragraph', 'choice'];
+/**
+ * address = one line, typed or picked from the Google address lookup (the same one the website's address form uses);
+ * time = a time of day, stored as HH:MM (24-hour), shown as 6:30 PM; a time question right after a date question shares its box.
+ */
+export type CateringQuestionType = 'date' | 'time' | 'text' | 'address' | 'paragraph' | 'choice';
+export const CATERING_QUESTION_TYPES: CateringQuestionType[] = ['date', 'time', 'text', 'address', 'paragraph', 'choice'];
 /** questions whose answer is also shown in the admin list */
-export type CateringRole = 'eventDate' | 'guests' | 'location';
+export type CateringRole = 'eventDate' | 'eventTime' | 'service' | 'guests' | 'location';
 
 export interface CateringQuestion {
   id: string;
@@ -81,12 +84,14 @@ export const CATERING_STATUS_LABEL: Record<CateringStatus, string> = {
   cancelled: 'Cancelled',
 };
 
-/** One line of the final, agreed catering order. Free text: not linked to the food menu. No prices: the team only collects what was agreed. */
+/** One line of the final, agreed catering order. Free text: not linked to the food menu. */
 export interface CateringItem {
   name: string;
   quantity: number;
   /** "tray", "pcs", "person"... */
   unit: string;
+  /** price for one unit, dollars; null = not priced yet */
+  price: number | null;
   note: string;
 }
 
@@ -127,6 +132,8 @@ export const DEFAULT_CATERING_FORM: CateringForm = {
   contact: { ...DEFAULT_CONTACT_RULES },
   questions: [
     q('event-date', 'date', 'Event date', { required: true, role: 'eventDate' }),
+    q('event-time', 'time', 'Event time', { required: true, role: 'eventTime' }),
+    { ...pick('service', 'Delivery or pickup', 1, ['Delivery', 'Pickup', 'Undecided']), required: true, role: 'service' },
     q('guests', 'paragraph', 'Guest count', { required: true, role: 'guests', help: 'Adults, kids under 12, veg and non-veg eaters' }),
     q('location', 'address', 'Delivery location', { role: 'location', help: 'Zip code works' }),
     pick('appetizers-veg', 'Appetizers (Vegetarian)', 4, [
@@ -287,6 +294,16 @@ export function formatDay(value: string): string {
   return new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
+/** HH:MM, 24-hour */
+export const isTime = (value: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+/** "6:30 PM" from HH:MM ('' stays '') */
+export function formatTime(value: string): string {
+  if (!isTime(value)) return value;
+  const [h, m] = value.split(':').map(Number);
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 /** "Pick up to 4" / "Pick one" / '' */
 export function pickHint(question: Pick<CateringQuestion, 'type' | 'maxPicks'>): string {
   if (question.type !== 'choice' || !question.maxPicks) return '';
@@ -334,7 +351,12 @@ export function cleanCateringForm(raw: unknown): { ok: true; form: CateringForm 
     const help = cleanLine(x.help, LIMITS.help);
     if (help) question.help = help;
     const role = x.role as CateringRole;
-    if ((role === 'eventDate' && type === 'date') || ((role === 'guests' || role === 'location') && type !== 'choice' && type !== 'date')) {
+    if (
+      (role === 'eventDate' && type === 'date') ||
+      (role === 'eventTime' && type === 'time') ||
+      (role === 'service' && type === 'choice') ||
+      ((role === 'guests' || role === 'location') && type !== 'choice' && type !== 'date' && type !== 'time')
+    ) {
       if (!roles.has(role)) {
         roles.add(role);
         question.role = role;
@@ -368,6 +390,14 @@ export interface CleanedRequest {
   answers: CateringAnswer[];
   /** YYYY-MM-DD from the event date question ('' when none) */
   eventDate: string;
+}
+
+/** how an answer reads (date "Sat, Jan 16, 2027", time "6:30 PM", picks joined) */
+export function answerText(a: Pick<CateringAnswer, 'type' | 'value'>): string {
+  if (Array.isArray(a.value)) return a.value.join(', ');
+  if (a.type === 'date') return formatDay(a.value);
+  if (a.type === 'time') return formatTime(a.value);
+  return a.value;
 }
 
 /**
@@ -411,6 +441,7 @@ export function cleanCateringRequest(
       continue;
     }
     let text = question.type === 'paragraph' ? cleanBlock(value, LIMITS.paragraph) : cleanLine(value, LIMITS.text);
+    if (question.type === 'time' && text && !isTime(text)) return { ok: false, error: `${question.label}: pick a time.`, field: question.id };
     if (question.type === 'date' && text) {
       if (!isDay(text)) return { ok: false, error: `${question.label}: pick a date.`, field: question.id };
       if (text < today) return { ok: false, error: `${question.label}: pick a date from today on.`, field: question.id };
@@ -427,15 +458,28 @@ export function cleanCateringRequest(
 export function answerByRole(answers: CateringAnswer[], role: CateringRole): string {
   const a = answers.find((x) => x.role === role);
   if (!a) return '';
-  return Array.isArray(a.value) ? a.value.join(', ') : a.value.replace(/\s*\n+\s*/g, ' · ');
+  return answerText(a).replace(/\s*\n+\s*/g, ' · ');
 }
 
-/** every menu pick, in form order: [{ section, item }] */
+/** every menu pick, in form order: [{ section, item }] (not the Delivery or pickup answer) */
 export function pickedItems(answers: CateringAnswer[]): Array<{ section: string; item: string }> {
-  return answers.flatMap((a) => (a.type === 'choice' && Array.isArray(a.value) ? a.value.map((item) => ({ section: a.label, item })) : []));
+  // Delivery / Pickup is a choice question but not food
+  return answers.flatMap((a) => (a.type === 'choice' && a.role !== 'service' && Array.isArray(a.value) ? a.value.map((item) => ({ section: a.label, item })) : []));
 }
 
 // ---------- the agreed order (admin) ----------
+
+/** money text to dollars (2 decimals); null for empty; undefined for junk */
+export function parseMoney(value: unknown): number | null | undefined {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 && value <= 1_000_000 ? Math.round(value * 100) / 100 : undefined;
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(/[$,\s]/g, '');
+  if (!text) return null;
+  if (!/^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(text)) return undefined;
+  const n = Number(text);
+  return n <= 1_000_000 ? Math.round(n * 100) / 100 : undefined;
+}
 
 /** Cleans the agreed items sent by the admin; empty lines (no name) are dropped. */
 export function cleanCateringItems(raw: unknown): { ok: true; items: CateringItem[] } | { ok: false; error: string } {
@@ -449,10 +493,44 @@ export function cleanCateringItems(raw: unknown): { ok: true; items: CateringIte
     if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 10000 || Math.round(quantity * 100) !== quantity * 100) {
       return { ok: false, error: `Line ${index + 1} (${name}): quantity must be a number above 0.` };
     }
-    items.push({ name, quantity, unit: cleanLine(row.unit, LIMITS.unit), note: cleanLine(row.note, LIMITS.itemNote) });
+    const price = parseMoney(row.price);
+    if (price === undefined) return { ok: false, error: `Line ${index + 1} (${name}): enter a price like 45 or 45.50.` };
+    items.push({ name, quantity, unit: cleanLine(row.unit, LIMITS.unit), price, note: cleanLine(row.note, LIMITS.itemNote) });
   }
   if (items.length > LIMITS.items) return { ok: false, error: `Use at most ${LIMITS.items} items.` };
   return { ok: true, items };
+}
+
+export const lineTotal = (item: Pick<CateringItem, 'quantity' | 'price'>): number | null =>
+  item.price === null ? null : Math.round(item.quantity * item.price * 100) / 100;
+
+/** sum of the priced lines, and how many lines still have no price */
+export function itemsTotal(items: Array<Pick<CateringItem, 'quantity' | 'price'>>): { total: number; unpriced: number } {
+  let cents = 0;
+  let unpriced = 0;
+  for (const item of items) {
+    const t = lineTotal({ quantity: item.quantity, price: item.price ?? null });
+    if (t === null) unpriced += 1;
+    else cents += Math.round(t * 100);
+  }
+  return { total: cents / 100, unpriced };
+}
+
+export const formatMoney = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Where a catering request's address goes in Create Offline Order: "123 Main St, Redmond, WA 98052, USA" -> street, city, zip;
+ * a bare zip code -> zip only. Anything else stays in the street box for the admin to fix.
+ */
+export function splitCateringAddress(text: string): { street: string; city: string; zip: string } {
+  const t = cleanLine(text, LIMITS.text);
+  if (/^\d{5}(-\d{4})?$/.test(t)) return { street: '', city: '', zip: t };
+  const parts = t.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length && /^(usa|us|united states)$/i.test(parts[parts.length - 1])) parts.pop();
+  const zipPart = parts.length ? parts[parts.length - 1].match(/^(?:[A-Za-z]{2}\s+)?(\d{5}(?:-\d{4})?)$/) : null;
+  if (zipPart && parts.length >= 3) return { street: parts.slice(0, -2).join(', '), city: parts[parts.length - 2], zip: zipPart[1] };
+  const anyZip = t.match(/\b(\d{5})(?:-\d{4})?\b/);
+  return { street: t, city: '', zip: anyZip ? anyZip[1] : '' };
 }
 
 /**

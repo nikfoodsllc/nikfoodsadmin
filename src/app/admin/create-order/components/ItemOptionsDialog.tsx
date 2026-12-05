@@ -176,7 +176,7 @@ export default function ItemOptionsDialog({
   const menuPrice = estimateUnitPrice(item, { ...pick, isEcoFriendlyContainer: false });
   const eco_ = eco ? Number(item.ecoContainerCharge) || 0 : 0;
   const typed = priceText.trim() === '' ? null : Number(priceText);
-  const priceBad = typed !== null && (!Number.isFinite(typed) || typed < 0 || typed > 1000);
+  const priceBad = typed !== null && (!Number.isFinite(typed) || typed < 0 || typed > 10000);
   const edited = typed !== null && !priceBad && Math.round(typed * 100) !== Math.round(menuPrice * 100) ? Math.round(typed * 100) / 100 : undefined;
   const unit = Math.round(((edited ?? menuPrice) + eco_) * 100) / 100;
 
@@ -272,7 +272,7 @@ export default function ItemOptionsDialog({
           fullWidth
           placeholder={menuPrice.toFixed(2)}
           error={priceBad}
-          helperText={priceBad ? 'Enter a price from $0 to $1000' : `Menu price ${money(menuPrice)}${item.isEcoFriendlyContainer && eco ? ' (eco container is added on top)' : ''}. Type another price to change it for this order.`}
+          helperText={priceBad ? 'Enter a price from $0 to $10,000' : `Menu price ${money(menuPrice)}${item.isEcoFriendlyContainer && eco ? ' (eco container is added on top)' : ''}. Type another price to change it for this order.`}
           slotProps={{ input: { startAdornment: <Typography sx={{ mr: 0.5, color: '#6B7280' }}>$</Typography>, inputMode: 'decimal' } }}
           sx={{ mb: 2 }}
         />
