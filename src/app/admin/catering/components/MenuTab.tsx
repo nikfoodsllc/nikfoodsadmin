@@ -184,7 +184,7 @@ export default function MenuTab({ token, onToast }: { token: string | null; onTo
                 <Tooltip title={item.available ? 'Available (shown to customers)' : 'Not available (hidden)'}>
                   {/* the span takes the tooltip's label, so the switch keeps its own ("<item> available") */}
                   <span>
-                    <Switch size="small" checked={item.available} onChange={(e) => void quick(item, { available: e.target.checked })} inputProps={{ 'aria-label': `${item.name} available` }} />
+                    <Switch size="small" checked={item.available} onChange={(e) => void quick(item, { available: e.target.checked })} slotProps={{ input: { 'aria-label': `${item.name} available` } }} />
                   </span>
                 </Tooltip>
                 <IconButton size="small" aria-label="Move up" disabled={index === 0 || shown.length !== all.length} onClick={() => void move(item, 'up')} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}><IconArrowUp size={16} /></IconButton>
