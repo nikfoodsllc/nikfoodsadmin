@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/adminAuth';
 import { db } from '@/lib/db';
 import { DEFAULT_CATERING_FORM, cleanCateringForm } from '@/utils/catering';
-import { FORM_COLLECTION, loadSavedForm } from '@/lib/server/catering';
+import { FORM_COLLECTION, ensureMenuSeeded, loadSavedForm } from '@/lib/server/catering';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +15,8 @@ export async function GET(request: NextRequest) {
   const auth = verifyAdminRequest(request);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: 401 });
   try {
+    // the menu is filled from the form before anyone can change the sections
+    await ensureMenuSeeded();
     const saved = await loadSavedForm();
     return NextResponse.json({ data: { ...saved, defaultForm: DEFAULT_CATERING_FORM } });
   } catch (error) {
@@ -28,6 +30,7 @@ export async function PUT(request: NextRequest) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: 401 });
   try {
     const body = (await request.json().catch(() => null)) as { form?: unknown } | null;
+    await ensureMenuSeeded();
     const checked = cleanCateringForm(body?.form);
     if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
     const col = await db.getDb().then((d) => d.collection<Record<string, unknown>>(FORM_COLLECTION));

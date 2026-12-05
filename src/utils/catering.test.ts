@@ -12,6 +12,11 @@ import {
   itemsTotal,
   parseMoney,
   splitCateringAddress,
+  applyMenu,
+  cleanMenuItem,
+  guessMark,
+  seedMenuItems,
+  type CateringMenuItem,
   pickHint,
   pickedItems,
 } from './catering';
@@ -228,5 +233,51 @@ describe('applyAnswerEdits', () => {
     expect(e.answers.find((a) => a.questionId === 'biryani')?.value).toEqual(['Chicken Biryani', 'Veg Biryani']);
     expect(e.answers.find((a) => a.questionId === 'guests')?.value).toBe('30 adults\n10 kids');
     expect(applyAnswerEdits(r.request.answers, { 'event-date': 'soon' }).ok).toBe(false);
+  });
+});
+
+describe('Catering Menu', () => {
+  const seeded = seedMenuItems(DEFAULT_CATERING_FORM);
+  const items: CateringMenuItem[] = seeded.map((i, n) => ({ ...i, id: String(n) }));
+  it('starts from the form: every menu section item once, Delivery or pickup left out', () => {
+    expect(seeded.some((i) => i.questionId === 'service')).toBe(false);
+    expect(seeded.filter((i) => i.questionId === 'appetizers-veg')).toHaveLength(19);
+    expect(seeded.every((i) => i.price === null && i.available)).toBe(true);
+  });
+  it('guesses veg / non-veg', () => {
+    expect(guessMark('Main Course (Non-Veg)', 'Butter Chicken')).toBe('nonveg');
+    expect(guessMark('Kids Party Menu', 'Chicken Nuggets')).toBe('nonveg');
+    expect(guessMark('Appetizers (Vegetarian)', 'Egg Puff Patties')).toBe('nonveg');
+    expect(guessMark('Biryani\'s', 'Veg Paneer Biryani')).toBe('veg');
+    expect(guessMark('Desserts', 'Gulab Jamun')).toBe('veg');
+  });
+  it('the customer form takes the available items, in menu order, with marks, and keeps typed questions', () => {
+    const changed = items.map((i) => (i.name === 'Veg Biryani' ? { ...i, available: false } : i.name === 'Mumbai Tawa Pulao (Hot favorites)' ? { ...i, sequence: -1 } : i));
+    const f = applyMenu(DEFAULT_CATERING_FORM, changed, true);
+    const biryani = f.questions.find((x) => x.id === 'biryani')!;
+    expect(biryani.options?.[0]).toBe('Mumbai Tawa Pulao (Hot favorites)');
+    expect(biryani.options).not.toContain('Veg Biryani');
+    expect(biryani.optionMarks?.['Chicken Biryani']).toBe('nonveg');
+    expect(f.questions.find((x) => x.id === 'service')?.options).toEqual(['Delivery', 'Pickup', 'Undecided']);
+  });
+  it('leaves out a section with nothing available, and keeps the typed form until the menu is set up', () => {
+    const f = applyMenu(DEFAULT_CATERING_FORM, items.filter((i) => i.questionId !== 'raita'), true);
+    expect(f.questions.some((x) => x.id === 'raita')).toBe(false);
+    expect(applyMenu(DEFAULT_CATERING_FORM, [], false)).toBe(DEFAULT_CATERING_FORM);
+  });
+  it('a request is checked against the menu items', () => {
+    const f = applyMenu(DEFAULT_CATERING_FORM, items.filter((i) => i.name !== 'Veg Biryani'), true);
+    const r = cleanCateringRequest(f, { ...good, answers: { ...good.answers, biryani: ['Veg Biryani'] } }, '2026-12-04');
+    expect(r.ok && r.request.answers.find((a) => a.questionId === 'biryani')?.value).toEqual([]);
+  });
+  it('checks a menu item from the admin', () => {
+    expect(cleanMenuItem({ name: ' Paneer Tikka ', questionId: 'appetizers-veg', price: '$65', unit: 'tray', mark: 'veg' }, DEFAULT_CATERING_FORM)).toEqual({ ok: true, item: { name: 'Paneer Tikka', questionId: 'appetizers-veg', mark: 'veg', unit: 'tray', price: 65, available: true } });
+    expect(cleanMenuItem({ name: 'X', questionId: 'appetizers-veg' }, DEFAULT_CATERING_FORM).ok).toBe(false);
+    expect(cleanMenuItem({ name: 'Paneer', questionId: 'service' }, DEFAULT_CATERING_FORM).ok).toBe(false);
+    expect(cleanMenuItem({ name: 'Paneer', questionId: 'appetizers-veg', price: 'lots' }, DEFAULT_CATERING_FORM).ok).toBe(false);
+  });
+  it('a saved form keeps its menu sections without typed choices', () => {
+    const r = cleanCateringForm({ title: 'x', contact: { name: true, phone: true, email: true }, questions: [{ id: 'sweets', type: 'choice', label: 'Sweets', fromMenu: true, options: [], maxPicks: 2 }] });
+    expect(r.ok && r.form.questions[0]).toMatchObject({ fromMenu: true, options: [], maxPicks: 2 });
   });
 });
