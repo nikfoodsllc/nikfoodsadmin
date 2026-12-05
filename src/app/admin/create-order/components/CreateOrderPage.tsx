@@ -29,6 +29,8 @@ import {
   tipProblem,
 } from '@/utils/createOrder';
 import { followedUpMessage } from '@/utils/offlineFollowUp';
+import { formatMoney, splitCateringAddress } from '@/utils/catering';
+import type { CateringRequestView } from '@/lib/server/catering';
 import CustomerSection, { EMPTY_ADDRESS, type FoundCustomer } from './CustomerSection';
 import MenuPicker, { dayChipLabel } from './MenuPicker';
 import ItemOptionsDialog from './ItemOptionsDialog';
@@ -152,6 +154,10 @@ export default function CreateOrderPage() {
   // started from an abandoned checkout (?fromCheckout=pi_...): who it is for, and a note about anything that could not be added
   const [fromCheckout, setFromCheckout] = useState<{ name: string; skipped: number; noCart: boolean; email: string } | null>(null);
   const fromCheckoutDone = useRef(false);
+  // started from a catering request (?fromCatering=<id>): customer, address and day are filled in; the admin picks the item and
+  // its price; the order is linked back to the request once created
+  const [fromCatering, setFromCatering] = useState<{ id: string; requestNo: string; name: string; total: number; unpriced: number; noDate: boolean; defaultName: string } | null>(null);
+  const fromCateringDone = useRef(false);
   // started from a failed or unpaid website order (?fromOrder=ORD-...): which one, and whether an offline order was already made from it
   const [fromOrder, setFromOrder] = useState<{ id: string; name: string; followUp?: { orderId: string; at: string } } | null>(null);
   const fromOrderDone = useRef(false);
@@ -209,6 +215,43 @@ export default function CreateOrderPage() {
       setLines(next);
       if (next[0]) setDate(next[0].date);
       setFromCheckout({ name: draft.customer.name || draft.customer.email, skipped, noCart: draft.noCart, email: draft.customer.email });
+    })();
+  }, [token, menu]);
+
+  useEffect(() => {
+    if (!token || !menu || fromCateringDone.current) return;
+    const id = new URLSearchParams(window.location.search).get('fromCatering');
+    if (!id) return;
+    fromCateringDone.current = true;
+    window.history.replaceState(null, '', window.location.pathname);
+    void (async () => {
+      const res = await fetch(`/api/admin/catering/requests/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.data) {
+        setEditError(body?.error || 'Could not open that catering request');
+        return;
+      }
+      const r = body.data as CateringRequestView;
+      setCustomer({ name: r.contact.name, email: r.contact.email, phone: r.contact.phone });
+      const where = r.answers.find((a) => a.role === 'location');
+      const parts = splitCateringAddress(typeof where?.value === 'string' ? where.value : '');
+      setAddress({ ...EMPTY_ADDRESS, street_address: parts.street, city: parts.city, postal_code: parts.zip });
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(r.eventDate) ? r.eventDate : menu.today;
+      setDate(day);
+      // the default catering item (Catering > Form), once, priced at the agreed total when there is one
+      let defaultName = '';
+      const settings = await fetch('/api/admin/catering/settings', { headers: { Authorization: `Bearer ${token}` } }).then((x) => x.json()).catch(() => null);
+      const chosen = settings?.data?.defaultItem as { id: string; name: string; price?: number } | null | undefined;
+      if (chosen) {
+        // the item may be hidden from the website and in no category, so it is not in the menu list: add it for this order
+        // (the customer site only needs the item to exist)
+        const item = menu.items[chosen.id] ?? ({ _id: chosen.id, name: chosen.name, price: Number(chosen.price ?? 0) } as (typeof menu.items)[string]);
+        if (!menu.items[chosen.id]) setMenu((m) => (m ? { ...m, items: { ...m.items, [chosen.id]: item } } : m));
+        const price = r.total > 0 ? Math.round(r.total * 100) / 100 : undefined;
+        setLines(addLine([], { date: day, foodItemId: item._id, quantity: 1, notes: `Catering ${r.requestNo}`, name: item.name, unitPrice: price ?? item.price, ...(price !== undefined ? { unitPriceEdited: price } : {}), tags: lineTags(item, {}) }));
+        defaultName = item.name;
+      }
+      setFromCatering({ id: r.id, requestNo: r.requestNo, name: r.contact.name || r.contact.email, total: r.total, unpriced: r.unpriced, noDate: !r.eventDate, defaultName });
     })();
   }, [token, menu]);
 
@@ -284,6 +327,8 @@ export default function CreateOrderPage() {
       ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
       ...(editing ? { replacesOrderId: editing } : {}),
       ...(fromOrder && !editing ? { fromOrderId: fromOrder.id } : {}),
+      // a catering order stays off OptimoRoute and the kitchen, packing and delivery reports
+      ...(fromCatering && !editing ? { cateringRequestId: fromCatering.id } : {}),
     };
     const r = await callApi(token, 'create', { method: 'POST', body: JSON.stringify(body) });
     setSubmitting(false);
@@ -292,6 +337,14 @@ export default function CreateOrderPage() {
       setResult(r.body.data);
       setListVersion((v) => v + 1);
       orderDraft.finish();
+      // a catering request remembers the order made from it
+      if (fromCatering && !editing && r.body.data?.orderId) {
+        void fetch(`/api/admin/catering/requests/${encodeURIComponent(fromCatering.id)}`, {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderId: r.body.data.orderId }),
+        }).catch(() => undefined);
+      }
     }
     else if (r.status === 409 && r.body?.code === 'POSSIBLE_DUPLICATE' && Array.isArray(r.body.duplicates)) {
       // red flag: nothing was saved; the admin decides
@@ -343,6 +396,7 @@ export default function CreateOrderPage() {
   };
 
   const reset = () => {
+    setFromCatering(null);
     setRequestId(crypto.randomUUID());
     setResult(null);
     setCustomer({ name: '', email: '', phone: '' });
@@ -519,6 +573,16 @@ export default function CreateOrderPage() {
           Started from the abandoned checkout of {fromCheckout.name}.
           {fromCheckout.noCart ? ' Their cart was not saved for this checkout, so add the items yourself.' : ' Check the items, the address and how they pay, then create the order.'}
           {fromCheckout.skipped > 0 ? ` ${fromCheckout.skipped} item${fromCheckout.skipped === 1 ? ' is' : 's are'} no longer on the menu and ${fromCheckout.skipped === 1 ? 'was' : 'were'} left out.` : ''}
+        </Alert>
+      )}
+      {fromCatering && !result && (
+        <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={reset} sx={{ textTransform: 'none', fontWeight: 700 }}>Stop</Button>}>
+          Started from catering request {fromCatering.requestNo} of {fromCatering.name}
+          {fromCatering.total > 0 ? ` (agreed total ${formatMoney(fromCatering.total)}${fromCatering.unpriced ? `, ${fromCatering.unpriced} item${fromCatering.unpriced === 1 ? '' : 's'} not priced` : ''})` : ''}.{' '}
+          {fromCatering.defaultName
+            ? `${fromCatering.defaultName} is in the order${fromCatering.total > 0 ? ' at the agreed total' : ''}: tap it to change the price, or add other items.`
+            : 'No Party Combo food item was found: add the item from the menu and type its price in its Price box.'}
+          {fromCatering.noDate ? ' The request has no event date, so pick the delivery day.' : ''} Check the address and how they pay, then create the order.
         </Alert>
       )}
       {fromOrder && !result && (

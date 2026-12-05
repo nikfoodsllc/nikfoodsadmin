@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import {
   DEFAULT_CATERING_FORM,
   answerByRole,
+  itemsTotal,
   cleanCateringForm,
   statusOf,
   type CateringAnswer,
@@ -31,6 +32,10 @@ export interface CateringRequestDoc {
   items: CateringItem[];
   notes: string;
   teamEmail?: { sentAt?: Date; error?: string };
+  customerEmail?: { sentAt?: Date; error?: string };
+  /** the offline order made from this request in Create Offline Order (ORD-...) */
+  orderId?: string;
+  orderLinkedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
   createdBy?: string;
@@ -49,9 +54,14 @@ export function toCateringRequest(d: CateringRequestDoc) {
     guests: answerByRole(d.answers ?? [], 'guests'),
     location: answerByRole(d.answers ?? [], 'location'),
     answers: d.answers ?? [],
-    items: (d.items ?? []).map(({ name, quantity, unit, note }) => ({ name, quantity, unit, note })),
+    eventTime: answerByRole(d.answers ?? [], 'eventTime'),
+    service: answerByRole(d.answers ?? [], 'service'),
+    items: (d.items ?? []).map(({ name, quantity, unit, price, note }) => ({ name, quantity, unit, price: typeof price === 'number' ? price : null, note })),
+    ...itemsTotal((d.items ?? []).map((i) => ({ quantity: i.quantity, price: typeof i.price === 'number' ? i.price : null }))),
+    orderId: d.orderId ?? '',
     notes: d.notes ?? '',
     teamEmail: d.teamEmail ? { sentAt: d.teamEmail.sentAt ? new Date(d.teamEmail.sentAt).toISOString() : undefined, error: d.teamEmail.error } : undefined,
+    customerEmail: d.customerEmail ? { sentAt: d.customerEmail.sentAt ? new Date(d.customerEmail.sentAt).toISOString() : undefined, error: d.customerEmail.error } : undefined,
     createdAt: new Date(d.createdAt).toISOString(),
     updatedAt: new Date(d.updatedAt).toISOString(),
   };
@@ -64,6 +74,31 @@ export async function loadSavedForm(): Promise<{ form: CateringForm; isDefault: 
   if (!saved) return { form: DEFAULT_CATERING_FORM, isDefault: true };
   const checked = cleanCateringForm(saved);
   return checked.ok ? { form: checked.form, isDefault: false, updatedAt: saved.updatedAt ? new Date(saved.updatedAt).toISOString() : undefined } : { form: DEFAULT_CATERING_FORM, isDefault: true };
+}
+
+/** A normal order number, ORD-{timestamp}{random}, the same as the customer site's generateOrderId. */
+export const makeOrderNumber = () => `ORD-${Date.now()}${Math.floor(Math.random() * 1000)}`;
+
+/**
+ * Requests saved before catering used order numbers have a CAT-1234-5678 number: they get a normal ORD- number the first time the
+ * list is opened (one update each, only while they still have the old number). Returns how many were changed.
+ */
+export async function renumberOldRequests(): Promise<number> {
+  const col = await requestsCollection();
+  const old = await col.find({ requestNo: { $regex: '^CAT-' } }, { projection: { _id: 1, requestNo: 1 } }).toArray();
+  let changed = 0;
+  for (const doc of old) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await col.updateOne({ _id: doc._id, requestNo: doc.requestNo }, { $set: { requestNo: makeOrderNumber(), oldRequestNo: doc.requestNo } });
+        changed += r.modifiedCount;
+        break;
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+      }
+    }
+  }
+  return changed;
 }
 
 export async function requestsCollection() {

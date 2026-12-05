@@ -17,11 +17,12 @@ import {
 } from '@mui/material';
 import { IconCalendarEvent, IconCopy, IconExternalLink, IconSearch, IconUsers } from '@tabler/icons-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { formatDay, formatPhone, pickedItems } from '@/utils/catering';
+import { formatDay, formatMoney, formatPhone, pickedItems } from '@/utils/catering';
 import type { CateringRequestView } from '@/lib/server/catering';
 import RequestDialog from './RequestDialog';
 import { CATERING_API, customerPageUrl } from './shared';
 import FormEditor from './FormEditor';
+import DefaultItemPicker, { type DefaultItem } from './DefaultItemPicker';
 
 const received = (iso: string) =>
   new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' });
@@ -30,7 +31,7 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
  * Admin > Catering. A data collection page: Requests lists what customers sent from the catering page (read-only summaries).
- * Form: the questions and menu choices the customer page shows. Opening /admin/catering?request=CAT-... opens that request
+ * Form: the questions and menu choices the customer page shows. Opening /admin/catering?request=ORD-... opens that request
  * (the link in the team email).
  */
 export default function CateringPage() {
@@ -43,6 +44,7 @@ export default function CateringPage() {
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  const [defaultItem, setDefaultItem] = useState<DefaultItem | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -61,7 +63,16 @@ export default function CateringPage() {
     void load();
   }, [load]);
 
-  // the team email links to ?request=CAT-...
+  // the item a catering offline order starts with (Form tab)
+  useEffect(() => {
+    if (!token) return;
+    void fetch(`${CATERING_API}/settings`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => setDefaultItem(j?.data?.defaultItem ?? null))
+      .catch(() => undefined);
+  }, [token]);
+
+  // the team email links to ?request=ORD-...
   const wanted = search.get('request');
   useEffect(() => {
     if (!wanted || !requests) return;
@@ -92,6 +103,7 @@ export default function CateringPage() {
     }
   };
 
+  const onSaved = (updated: CateringRequestView) => setRequests((list) => (list ?? []).map((r) => (r.id === updated.id ? updated : r)));
   const onDeleted = (id: string) => {
     setRequests((list) => (list ?? []).filter((r) => r.id !== id));
     closeDialog();
@@ -122,7 +134,10 @@ export default function CateringPage() {
       </Tabs>
 
       {tab === 'form' ? (
-        <FormEditor token={token} onSaved={() => setToast('Form saved. The customer page shows it now.')} />
+        <>
+          <DefaultItemPicker token={token} value={defaultItem} onChange={setDefaultItem} />
+          <FormEditor token={token} onSaved={() => setToast('Form saved. The customer page shows it now.')} />
+        </>
       ) : (
         <>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -164,6 +179,7 @@ export default function CateringPage() {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                       <IconCalendarEvent size={16} />
                       {r.eventDate ? formatDay(r.eventDate) : 'No date'}
+                      {r.eventTime ? ` · ${r.eventTime}` : ''}
                     </Box>
                     {r.guests && (
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' }}>
@@ -171,8 +187,11 @@ export default function CateringPage() {
                         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.guests}</Box>
                       </Box>
                     )}
+                    {r.service && <Box>{r.service}</Box>}
                     <Box sx={{ fontWeight: 700 }}>
                       {pickedItems(r.answers).length} menu pick{pickedItems(r.answers).length === 1 ? '' : 's'}
+                      {r.items.length > 0 ? ` · ${formatMoney(r.total)} agreed` : ''}
+                      {r.orderId ? ` · ${r.orderId}` : ''}
                     </Box>
                   </Box>
                 </Paper>
@@ -182,7 +201,7 @@ export default function CateringPage() {
         </>
       )}
 
-      {open && <RequestDialog key={open.id} request={open} token={token} onClose={closeDialog} onDeleted={onDeleted} />}
+      {open && <RequestDialog key={open.id} request={open} token={token} onClose={closeDialog} onDeleted={onDeleted} onSaved={onSaved} onToast={setToast} defaultItem={defaultItem} />}
       <Snackbar open={Boolean(toast)} autoHideDuration={3500} onClose={() => setToast('')} message={toast} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
     </Box>
   );

@@ -15,3 +15,12 @@ describe('COUNTED_ORDER_CLAUSES', () => {
     expect(byHand.paymentStatus.$nin).toEqual(['failed', 'refunded']);
   });
 });
+
+describe('NOT_MANUALLY_DELIVERED', () => {
+  it('leaves out orders delivered by hand and catering orders, keeps orders OptimoRoute delivered', async () => {
+    const { NOT_MANUALLY_DELIVERED } = await import('./countedOrders');
+    expect(NOT_MANUALLY_DELIVERED.$nor).toContainEqual({ status: 'delivered', deliveredBy: { $ne: 'optimoroute' } });
+    expect(NOT_MANUALLY_DELIVERED.$nor).toContainEqual({ cateringRequestId: { $exists: true } });
+    expect(NOT_MANUALLY_DELIVERED.$nor).toHaveLength(2);
+  });
+});

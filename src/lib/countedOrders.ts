@@ -8,12 +8,13 @@
  * A failed or refunded payment never counts.
  */
 /**
- * An order an admin marked Delivered by hand (for example a pickup) is finished: the Kitchen Dashboard, Kitchen Report, Packing
- * and Delivery reports and the OptimoRoute route all leave it out.
- * Orders OptimoRoute marked Delivered after the route was driven (deliveredBy 'optimoroute') stay in those reports as the day's record.
+ * Orders the Kitchen Dashboard, Kitchen Report, Packing and Delivery reports (and the OptimoRoute route) leave out:
+ *  - an order an admin marked Delivered by hand (for example a pickup): it is finished. Orders OptimoRoute marked Delivered after
+ *    the route was driven (deliveredBy 'optimoroute') stay in those reports as the day's record;
+ *  - a catering order (made from a catering request, `cateringRequestId`): the team handles it separately.
  * Use inside `$match`.
  */
-export const NOT_MANUALLY_DELIVERED = { $nor: [{ status: 'delivered', deliveredBy: { $ne: 'optimoroute' } }] };
+export const NOT_MANUALLY_DELIVERED = { $nor: [{ status: 'delivered', deliveredBy: { $ne: 'optimoroute' } }, { cateringRequestId: { $exists: true } }] };
 
 export const COUNTED_ORDER_CLAUSES = [
   { paymentStatus: 'paid' },
