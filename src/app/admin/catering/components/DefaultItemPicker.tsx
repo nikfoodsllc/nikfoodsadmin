@@ -28,7 +28,11 @@ export default function DefaultItemPicker({ token, value, onChange }: { token: s
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const seq = useRef(0);
 
-  useEffect(() => setPicked(value), [value]);
+  // the box shows the item in use (Party Combo when nothing was chosen)
+  useEffect(() => {
+    setPicked(value);
+    setInput(value?.name ?? '');
+  }, [value]);
 
   // search food items by name (a short pause after typing; only the newest answer is used)
   useEffect(() => {
@@ -82,7 +86,10 @@ export default function DefaultItemPicker({ token, value, onChange }: { token: s
           options={options}
           value={picked}
           loading={loading}
-          onChange={(_, v) => setPicked(v ? { id: v.id, name: v.name } : null)}
+          onChange={(_, v) => {
+            setPicked(v ? { id: v.id, name: v.name } : null);
+            setInput(v?.name ?? '');
+          }}
           inputValue={input}
           onInputChange={(_, v, reason) => {
             if (reason === 'input' || reason === 'clear') setInput(v);
