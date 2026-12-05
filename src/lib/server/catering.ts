@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import {
   DEFAULT_CATERING_FORM,
   answerByRole,
+  itemsTotal,
   cleanCateringForm,
   statusOf,
   type CateringAnswer,
@@ -31,6 +32,10 @@ export interface CateringRequestDoc {
   items: CateringItem[];
   notes: string;
   teamEmail?: { sentAt?: Date; error?: string };
+  customerEmail?: { sentAt?: Date; error?: string };
+  /** the offline order made from this request in Create Offline Order (ORD-...) */
+  orderId?: string;
+  orderLinkedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
   createdBy?: string;
@@ -49,9 +54,14 @@ export function toCateringRequest(d: CateringRequestDoc) {
     guests: answerByRole(d.answers ?? [], 'guests'),
     location: answerByRole(d.answers ?? [], 'location'),
     answers: d.answers ?? [],
-    items: (d.items ?? []).map(({ name, quantity, unit, note }) => ({ name, quantity, unit, note })),
+    eventTime: answerByRole(d.answers ?? [], 'eventTime'),
+    service: answerByRole(d.answers ?? [], 'service'),
+    items: (d.items ?? []).map(({ name, quantity, unit, price, note }) => ({ name, quantity, unit, price: typeof price === 'number' ? price : null, note })),
+    ...itemsTotal((d.items ?? []).map((i) => ({ quantity: i.quantity, price: typeof i.price === 'number' ? i.price : null }))),
+    orderId: d.orderId ?? '',
     notes: d.notes ?? '',
     teamEmail: d.teamEmail ? { sentAt: d.teamEmail.sentAt ? new Date(d.teamEmail.sentAt).toISOString() : undefined, error: d.teamEmail.error } : undefined,
+    customerEmail: d.customerEmail ? { sentAt: d.customerEmail.sentAt ? new Date(d.customerEmail.sentAt).toISOString() : undefined, error: d.customerEmail.error } : undefined,
     createdAt: new Date(d.createdAt).toISOString(),
     updatedAt: new Date(d.updatedAt).toISOString(),
   };

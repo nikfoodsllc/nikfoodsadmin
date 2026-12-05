@@ -38,6 +38,7 @@ interface QuestionDraft {
 
 const TYPE_LABEL: Record<CateringQuestionType, string> = {
   date: 'Date (calendar)',
+  time: 'Time (shown next to a date just above it)',
   text: 'Short answer',
   address: 'Address (Google lookup)',
   paragraph: 'Long answer',
@@ -74,9 +75,11 @@ const toForm = (title: string, intro: string, contact: CateringContactRules, dra
 });
 
 const ROLE_NOTE: Record<CateringRole, string> = {
-  eventDate: 'Shown as the event date in the Orders list.',
-  guests: 'Shown as the guest count in the Orders list.',
-  location: 'Shown as the location in the Orders list.',
+  eventDate: 'Shown as the event date in the Requests list and used as the delivery date in Create offline order.',
+  eventTime: 'Shown with the event date in the Requests list.',
+  service: 'Shown in the Requests list (Delivery, Pickup or Undecided).',
+  guests: 'Shown as the guest count in the Requests list.',
+  location: 'Shown as the location in the Requests list and used as the address in Create offline order.',
 };
 
 /**
@@ -204,7 +207,12 @@ export default function FormEditor({ token, onSaved }: { token: string | null; o
                   value={q.type}
                   onChange={(e) => {
                     const type = e.target.value as CateringQuestionType;
-                    const keepRole = q.role && ((q.role === 'eventDate' && type === 'date') || (q.role !== 'eventDate' && type !== 'choice' && type !== 'date'));
+                    const keepRole =
+                      q.role &&
+                      ((q.role === 'eventDate' && type === 'date') ||
+                        (q.role === 'eventTime' && type === 'time') ||
+                        (q.role === 'service' && type === 'choice') ||
+                        ((q.role === 'guests' || q.role === 'location') && type !== 'choice' && type !== 'date' && type !== 'time'));
                     setQ(q.key, { type, role: keepRole ? q.role : undefined });
                   }}
                 >

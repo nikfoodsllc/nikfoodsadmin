@@ -8,6 +8,10 @@ import {
   cleanCateringRequest,
   cleanPhone,
   statusOf,
+  formatTime,
+  itemsTotal,
+  parseMoney,
+  splitCateringAddress,
   pickHint,
   pickedItems,
 } from './catering';
@@ -17,6 +21,8 @@ const good = {
   contact,
   answers: {
     'event-date': '2026-12-20',
+    'event-time': '18:30',
+    service: ['Delivery'],
     guests: '30 adults\n10 kids',
     location: '98052',
     'appetizers-veg': ['Mumbai Vada Pav', 'Punjabi Samosa'],
@@ -30,9 +36,9 @@ describe('the default form', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.form.questions).toHaveLength(DEFAULT_CATERING_FORM.questions.length);
-    expect(r.form.questions.filter((q) => q.type === 'choice')).toHaveLength(14);
+    expect(r.form.questions.filter((q) => q.type === 'choice' && q.role !== 'service')).toHaveLength(14);
     expect(r.form.questions.find((q) => q.id === 'appetizers-veg')?.options).toHaveLength(19);
-    expect(r.form.questions.map((q) => q.role).filter(Boolean)).toEqual(['eventDate', 'guests', 'location']);
+    expect(r.form.questions.map((q) => q.role).filter(Boolean)).toEqual(['eventDate', 'eventTime', 'service', 'guests', 'location']);
   });
   it('shows pick limits as hints', () => {
     expect(pickHint({ type: 'choice', maxPicks: 4 })).toBe('Pick up to 4');
@@ -148,22 +154,58 @@ describe('cleanCateringForm', () => {
 });
 
 describe('agreed items', () => {
-  it('cleans lines, drops empty ones and keeps no price', () => {
+  it('parses money', () => {
+    expect(parseMoney('45')).toBe(45);
+    expect(parseMoney('$1,250.5')).toBe(1250.5);
+    expect(parseMoney('')).toBeNull();
+    expect(parseMoney('abc')).toBeUndefined();
+    expect(parseMoney('1.234')).toBeUndefined();
+  });
+  it('cleans lines, drops empty ones and totals the priced ones', () => {
     const r = cleanCateringItems([
       { name: 'Paneer Tikka Sliders', quantity: '2', unit: 'tray', price: '65', note: '' },
       { name: '', quantity: 1 },
-      { name: 'Mango Lassi', quantity: 40, unit: 'cup' },
+      { name: 'Mango Lassi', quantity: 40, unit: 'cup', price: '3.5' },
+      { name: 'Delivery & setup', quantity: 1, price: '' },
     ]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.items).toEqual([
-      { name: 'Paneer Tikka Sliders', quantity: 2, unit: 'tray', note: '' },
-      { name: 'Mango Lassi', quantity: 40, unit: 'cup', note: '' },
-    ]);
+    expect(r.items).toHaveLength(3);
+    expect(itemsTotal(r.items)).toEqual({ total: 270, unpriced: 1 });
   });
-  it('refuses a bad quantity', () => {
+  it('refuses a bad quantity or price', () => {
     expect(cleanCateringItems([{ name: 'A', quantity: 0 }]).ok).toBe(false);
     expect(cleanCateringItems([{ name: 'A', quantity: 'two' }]).ok).toBe(false);
+    expect(cleanCateringItems([{ name: 'A', quantity: 1, price: 'free' }]).ok).toBe(false);
+  });
+});
+
+describe('time, delivery or pickup, address split', () => {
+  it('the default form asks the event time and delivery or pickup, both required', () => {
+    const t = DEFAULT_CATERING_FORM.questions.find((q) => q.id === 'event-time');
+    const s = DEFAULT_CATERING_FORM.questions.find((q) => q.id === 'service');
+    expect(t).toMatchObject({ type: 'time', required: true, role: 'eventTime' });
+    expect(s).toMatchObject({ type: 'choice', required: true, maxPicks: 1, options: ['Delivery', 'Pickup', 'Undecided'], role: 'service' });
+    expect(cleanCateringForm(DEFAULT_CATERING_FORM).ok).toBe(true);
+  });
+  it('checks and shows times', () => {
+    expect(formatTime('18:30')).toBe('6:30 PM');
+    expect(formatTime('00:15')).toBe('12:15 AM');
+    expect(formatTime('12:00')).toBe('12:00 PM');
+    const bad = cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, 'event-time': '25:00' } }, '2026-12-04');
+    expect(bad).toMatchObject({ ok: false, field: 'event-time' });
+    const missing = cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, 'event-time': '' } }, '2026-12-04');
+    expect(missing).toMatchObject({ ok: false, field: 'event-time' });
+  });
+  it('needs one of delivery, pickup or undecided', () => {
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, service: [] } }, '2026-12-04')).toMatchObject({ ok: false, field: 'service' });
+    expect(cleanCateringRequest(DEFAULT_CATERING_FORM, { ...good, answers: { ...good.answers, service: ['Delivery', 'Pickup'] } }, '2026-12-04')).toMatchObject({ ok: false, field: 'service' });
+  });
+  it('splits an address for Create Offline Order', () => {
+    expect(splitCateringAddress('400 Broad St, Seattle, WA 98109, USA')).toEqual({ street: '400 Broad St', city: 'Seattle', zip: '98109' });
+    expect(splitCateringAddress('98052')).toEqual({ street: '', city: '', zip: '98052' });
+    expect(splitCateringAddress('Unit 4, 12 Main St, Redmond, WA 98052')).toEqual({ street: 'Unit 4, 12 Main St', city: 'Redmond', zip: '98052' });
+    expect(splitCateringAddress('near the park 98052')).toEqual({ street: 'near the park 98052', city: '', zip: '98052' });
   });
 });
 

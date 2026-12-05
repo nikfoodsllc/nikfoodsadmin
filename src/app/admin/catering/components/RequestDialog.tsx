@@ -18,9 +18,11 @@ import {
   useTheme,
 } from '@mui/material';
 import { IconMail, IconPhone, IconTrash, IconX } from '@tabler/icons-react';
-import { formatDay, formatPhone, type CateringAnswer } from '@/utils/catering';
+import { answerText as readAnswer, formatPhone, type CateringAnswer } from '@/utils/catering';
 import type { CateringRequestView } from '@/lib/server/catering';
 import { CATERING_API } from './shared';
+import AgreedItems from './AgreedItems';
+import type { DefaultItem } from './DefaultItemPicker';
 
 const received = (iso: string) =>
   new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' });
@@ -43,22 +45,28 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-const answerText = (a: CateringAnswer) => (typeof a.value === 'string' ? (a.type === 'date' ? formatDay(a.value) : a.value) : '');
+const answerText = (a: CateringAnswer) => readAnswer(a);
 
 /**
- * One catering request, read-only: what the customer filled in on the catering page (contact, event details, the menu items picked).
- * The page is only for collecting the requests; the one action is Delete (spam, a test).
+ * One catering request: what the customer filled in (read-only: contact, event details incl. time and delivery or pickup, menu picks),
+ * then the team's agreed items with prices and a total, and Create offline order. Delete removes it (spam, a test).
  */
 export default function RequestDialog({
   request,
   token,
   onClose,
   onDeleted,
+  onSaved,
+  onToast,
+  defaultItem,
 }: {
   request: CateringRequestView;
   token: string | null;
   onClose: () => void;
   onDeleted: (id: string) => void;
+  onSaved: (r: CateringRequestView) => void;
+  onToast: (text: string) => void;
+  defaultItem: DefaultItem | null;
 }) {
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('sm'));
@@ -79,8 +87,9 @@ export default function RequestDialog({
   };
 
   const { contact } = request;
-  const details = request.answers.filter((a) => a.type !== 'choice' && answerText(a));
-  const picks = request.answers.filter((a) => a.type === 'choice' && Array.isArray(a.value) && a.value.length > 0);
+  // the Delivery or pickup choice reads as an event detail, not a menu pick
+  const details = request.answers.filter((a) => (a.type !== 'choice' || a.role === 'service') && answerText(a));
+  const picks = request.answers.filter((a) => a.type === 'choice' && a.role !== 'service' && Array.isArray(a.value) && a.value.length > 0);
   const pickCount = picks.reduce((n, a) => n + (a.value as string[]).length, 0);
 
   return (
@@ -139,6 +148,8 @@ export default function RequestDialog({
               </Box>
             )}
           </Section>
+
+          <AgreedItems key={request.updatedAt} request={request} token={token} onSaved={onSaved} onToast={onToast} defaultItem={defaultItem} />
 
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
