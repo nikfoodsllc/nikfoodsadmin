@@ -31,7 +31,7 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
  * Admin > Catering. A data collection page: Requests lists what customers sent from the catering page (read-only summaries).
- * Form: the questions and menu choices the customer page shows. Opening /admin/catering?request=CAT-... opens that request
+ * Form: the questions and menu choices the customer page shows. Opening /admin/catering?request=ORD-... opens that request
  * (the link in the team email).
  */
 export default function CateringPage() {
@@ -72,7 +72,7 @@ export default function CateringPage() {
       .catch(() => undefined);
   }, [token]);
 
-  // the team email links to ?request=CAT-...
+  // the team email links to ?request=ORD-...
   const wanted = search.get('request');
   useEffect(() => {
     if (!wanted || !requests) return;

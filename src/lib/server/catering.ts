@@ -76,6 +76,31 @@ export async function loadSavedForm(): Promise<{ form: CateringForm; isDefault: 
   return checked.ok ? { form: checked.form, isDefault: false, updatedAt: saved.updatedAt ? new Date(saved.updatedAt).toISOString() : undefined } : { form: DEFAULT_CATERING_FORM, isDefault: true };
 }
 
+/** A normal order number, ORD-{timestamp}{random}, the same as the customer site's generateOrderId. */
+export const makeOrderNumber = () => `ORD-${Date.now()}${Math.floor(Math.random() * 1000)}`;
+
+/**
+ * Requests saved before catering used order numbers have a CAT-1234-5678 number: they get a normal ORD- number the first time the
+ * list is opened (one update each, only while they still have the old number). Returns how many were changed.
+ */
+export async function renumberOldRequests(): Promise<number> {
+  const col = await requestsCollection();
+  const old = await col.find({ requestNo: { $regex: '^CAT-' } }, { projection: { _id: 1, requestNo: 1 } }).toArray();
+  let changed = 0;
+  for (const doc of old) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await col.updateOne({ _id: doc._id, requestNo: doc.requestNo }, { $set: { requestNo: makeOrderNumber(), oldRequestNo: doc.requestNo } });
+        changed += r.modifiedCount;
+        break;
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+      }
+    }
+  }
+  return changed;
+}
+
 export async function requestsCollection() {
   const col = await db.getDb().then((d) => d.collection<CateringRequestDoc>(REQUESTS_COLLECTION));
   await col.createIndex({ requestNo: 1 }, { unique: true }).catch(() => undefined);
