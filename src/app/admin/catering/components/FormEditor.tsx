@@ -34,16 +34,24 @@ interface QuestionDraft {
   optionsText: string;
   maxPicks: string;
   role?: CateringRole;
+  /** a menu section: the choices are the Menu tab's items of this section */
+  fromMenu: boolean;
 }
 
-const TYPE_LABEL: Record<CateringQuestionType, string> = {
+/** what the Type box shows: a choice question is either a menu section or typed choices */
+type TypeChoice = CateringQuestionType | 'menu';
+const typeChoiceOf = (d: Pick<QuestionDraft, 'type' | 'fromMenu'>): TypeChoice => (d.type === 'choice' && d.fromMenu ? 'menu' : d.type);
+
+const TYPE_LABEL: Record<TypeChoice, string> = {
+  menu: 'Menu section (items from the Menu tab)',
+  choice: 'Choices (typed here)',
   date: 'Date (calendar)',
   time: 'Time (shown next to a date just above it)',
   text: 'Short answer',
   address: 'Address (Google lookup)',
   paragraph: 'Long answer',
-  choice: 'Menu choices',
 };
+const TYPE_CHOICES: TypeChoice[] = ['menu', ...CATERING_QUESTION_TYPES.filter((t) => t !== 'choice'), 'choice'];
 
 let keySeq = 1;
 const toDrafts = (form: CateringForm): QuestionDraft[] =>
@@ -57,6 +65,7 @@ const toDrafts = (form: CateringForm): QuestionDraft[] =>
     optionsText: (q.options ?? []).join('\n'),
     maxPicks: q.maxPicks ? String(q.maxPicks) : '',
     role: q.role,
+    fromMenu: q.type === 'choice' && q.fromMenu === true,
   }));
 
 const toForm = (title: string, intro: string, contact: CateringContactRules, drafts: QuestionDraft[]) => ({
@@ -70,7 +79,7 @@ const toForm = (title: string, intro: string, contact: CateringContactRules, dra
     help: d.help,
     required: d.required,
     ...(d.role ? { role: d.role } : {}),
-    ...(d.type === 'choice' ? { options: d.optionsText.split('\n').map((o) => o.trim()).filter(Boolean), maxPicks: d.maxPicks ? Number(d.maxPicks) : null } : {}),
+    ...(d.type === 'choice' ? { options: d.optionsText.split('\n').map((o) => o.trim()).filter(Boolean), maxPicks: d.maxPicks ? Number(d.maxPicks) : null, ...(d.fromMenu ? { fromMenu: true } : {}) } : {}),
   })),
 });
 
@@ -96,6 +105,9 @@ export default function FormEditor({ token, onSaved }: { token: string | null; o
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState<QuestionDraft | null>(null);
   const [baseline, setBaseline] = useState('');
+  // items per menu section (Menu tab), to show next to each menu section
+  const [menuCounts, setMenuCounts] = useState<Record<string, number>>({});
+  const [menuAvailable, setMenuAvailable] = useState<Record<string, number>>({});
 
   const fill = (form: CateringForm) => {
     const drafts = toDrafts(form);
@@ -123,6 +135,23 @@ export default function FormEditor({ token, onSaved }: { token: string | null; o
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!token) return;
+    void fetch(`${CATERING_API}/menu`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        const all: Record<string, number> = {};
+        const shown: Record<string, number> = {};
+        for (const i of (j?.data?.items ?? []) as Array<{ questionId: string; available: boolean }>) {
+          all[i.questionId] = (all[i.questionId] ?? 0) + 1;
+          if (i.available) shown[i.questionId] = (shown[i.questionId] ?? 0) + 1;
+        }
+        setMenuCounts(all);
+        setMenuAvailable(shown);
+      })
+      .catch(() => undefined);
+  }, [token]);
 
   const payload = toForm(title, intro, contact, questions);
   const dirty = JSON.stringify(payload) !== baseline;
@@ -204,24 +233,33 @@ export default function FormEditor({ token, onSaved }: { token: string | null; o
                   select
                   size="small"
                   label="Type"
-                  value={q.type}
+                  value={typeChoiceOf(q)}
                   onChange={(e) => {
-                    const type = e.target.value as CateringQuestionType;
+                    const picked = e.target.value as TypeChoice;
+                    const type: CateringQuestionType = picked === 'menu' ? 'choice' : picked;
+                    const fromMenu = picked === 'menu';
                     const keepRole =
                       q.role &&
                       ((q.role === 'eventDate' && type === 'date') ||
                         (q.role === 'eventTime' && type === 'time') ||
-                        (q.role === 'service' && type === 'choice') ||
+                        (q.role === 'service' && type === 'choice' && !fromMenu) ||
                         ((q.role === 'guests' || q.role === 'location') && type !== 'choice' && type !== 'date' && type !== 'time'));
-                    setQ(q.key, { type, role: keepRole ? q.role : undefined });
+                    setQ(q.key, { type, fromMenu, role: keepRole ? q.role : undefined });
                   }}
                 >
-                  {CATERING_QUESTION_TYPES.map((t) => <MenuItem key={t} value={t}>{TYPE_LABEL[t]}</MenuItem>)}
+                  {TYPE_CHOICES.map((t) => <MenuItem key={t} value={t}>{TYPE_LABEL[t]}</MenuItem>)}
                 </TextField>
               </Box>
               <TextField size="small" label="Small note under the question (optional)" value={q.help} onChange={(e) => setQ(q.key, { help: e.target.value })} inputProps={{ maxLength: LIMITS.help }} />
               {q.type === 'choice' && (
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0,1fr) 150px' }, gap: 1.25, alignItems: 'start' }}>
+                  {q.fromMenu ? (
+                    <Box sx={{ p: 1.25, borderRadius: 1.5, bgcolor: '#F9FAFB', border: '1px dashed #D1D5DB' }}>
+                      <Typography sx={{ fontSize: 13.5 }}>
+                        Choices come from the <b>Menu</b> tab{q.id ? `: ${menuCounts[q.id] ?? 0} item${menuCounts[q.id] === 1 ? '' : 's'} (${menuAvailable[q.id] ?? 0} shown to customers)` : ' (save the form first, then add items there)'}.
+                      </Typography>
+                    </Box>
+                  ) : (
                   <TextField
                     size="small"
                     label="Choices, one per line"
@@ -233,6 +271,7 @@ export default function FormEditor({ token, onSaved }: { token: string | null; o
                     helperText={`${q.optionsText.split('\n').filter((o) => o.trim()).length} choices`}
                     error={!q.optionsText.trim()}
                   />
+                  )}
                   <TextField
                     size="small"
                     label="Pick limit"
@@ -262,8 +301,8 @@ export default function FormEditor({ token, onSaved }: { token: string | null; o
       ))}
 
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-        <Button variant="outlined" startIcon={<IconPlus size={16} />} onClick={() => setQuestions((list) => [...list, { key: keySeq++, type: 'choice', label: '', help: '', required: false, optionsText: '', maxPicks: '' }])}>Add menu section</Button>
-        <Button variant="outlined" startIcon={<IconPlus size={16} />} onClick={() => setQuestions((list) => [...list, { key: keySeq++, type: 'text', label: '', help: '', required: false, optionsText: '', maxPicks: '' }])}>Add question</Button>
+        <Button variant="outlined" startIcon={<IconPlus size={16} />} onClick={() => setQuestions((list) => [...list, { key: keySeq++, type: 'choice', fromMenu: true, label: '', help: '', required: false, optionsText: '', maxPicks: '' }])}>Add menu section</Button>
+        <Button variant="outlined" startIcon={<IconPlus size={16} />} onClick={() => setQuestions((list) => [...list, { key: keySeq++, type: 'text', fromMenu: false, label: '', help: '', required: false, optionsText: '', maxPicks: '' }])}>Add question</Button>
       </Box>
 
       {/* save bar stays on screen while scrolling the long form */}

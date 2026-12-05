@@ -1,10 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, Box, Button, IconButton, InputAdornment, Paper, TextField, Tooltip, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Button, IconButton, InputAdornment, Paper, TextField, Tooltip, Typography } from '@mui/material';
 import { IconListCheck, IconPlus, IconShoppingCartPlus, IconTrash } from '@tabler/icons-react';
-import { LIMITS, formatMoney, lineTotal, parseMoney, pickedItems } from '@/utils/catering';
+import { LIMITS, formatMoney, lineTotal, parseMoney, pickedItems, type CateringMenuItem } from '@/utils/catering';
 import type { CateringRequestView } from '@/lib/server/catering';
 import { CATERING_API, DARK } from './shared';
 import type { DefaultItem } from './DefaultItemPicker';
@@ -21,7 +21,15 @@ interface Draft {
 
 let keySeq = 1;
 const toDraft = (i: CateringRequestView['items'][number]): Draft => ({ key: keySeq++, name: i.name, quantity: String(i.quantity), unit: i.unit, price: i.price === null ? '' : String(i.price), note: i.note });
-const emptyDraft = (name = ''): Draft => ({ key: keySeq++, name, quantity: '1', unit: '', price: '', note: '' });
+const emptyDraft = (name = '', from?: CateringMenuItem): Draft => ({
+  key: keySeq++,
+  name,
+  quantity: '1',
+  unit: from?.unit ?? '',
+  price: from && from.price !== null ? String(from.price) : '',
+  note: '',
+});
+const key = (s: string) => s.trim().toLowerCase();
 const plain = (list: Draft[]) => JSON.stringify(list.filter((d) => d.name.trim()).map(({ name, quantity, unit, price, note }) => ({ name: name.trim(), quantity, unit, price, note })));
 
 /**
@@ -34,6 +42,16 @@ export default function AgreedItems({ request, token, onSaved, onToast, defaultI
   const [items, setItems] = useState<Draft[]>(() => request.items.map(toDraft));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // the Catering Menu: its unit and price fill a line when the item is picked
+  const [menu, setMenu] = useState<CateringMenuItem[]>([]);
+  useEffect(() => {
+    if (!token) return;
+    void fetch(`${CATERING_API}/menu`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => setMenu(j?.data?.items ?? []))
+      .catch(() => undefined);
+  }, [token]);
+  const menuByName = useMemo(() => new Map(menu.map((m) => [key(m.name), m])), [menu]);
   const baseline = useMemo(() => plain(request.items.map(toDraft)), [request.items]);
   const dirty = plain(items) !== baseline;
 
@@ -91,7 +109,7 @@ export default function AgreedItems({ request, token, onSaved, onToast, defaultI
         <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
           <Tooltip title={missingPicks.length ? 'Adds each menu pick that is not in the list yet' : 'Every pick is already in the list'}>
             <span>
-              <Button size="small" startIcon={<IconListCheck size={15} />} disabled={missingPicks.length === 0} onClick={() => setItems((list) => [...list.filter((i) => i.name.trim()), ...missingPicks.map((p) => emptyDraft(p.item))])}>
+              <Button size="small" startIcon={<IconListCheck size={15} />} disabled={missingPicks.length === 0} onClick={() => setItems((list) => [...list.filter((i) => i.name.trim()), ...missingPicks.map((p) => emptyDraft(p.item, menuByName.get(key(p.item))))])}>
                 Add picks{missingPicks.length ? ` (${missingPicks.length})` : ''}
               </Button>
             </span>
@@ -110,7 +128,20 @@ export default function AgreedItems({ request, token, onSaved, onToast, defaultI
             const lt = price !== null && price !== undefined && Number.isFinite(qty) ? lineTotal({ quantity: qty, price }) : null;
             return (
               <Box key={i.key} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr 1fr auto', sm: 'minmax(0,3fr) 80px 100px 120px 90px auto' }, gap: 1, alignItems: 'center', pb: 1, borderBottom: index < items.length - 1 ? '1px dashed #E5E7EB' : 'none' }}>
-                <TextField size="small" label="Item" value={i.name} onChange={(e) => setItem(i.key, { name: e.target.value })} inputProps={{ maxLength: LIMITS.itemName }} sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }} />
+                <Autocomplete
+                  freeSolo
+                  size="small"
+                  options={menu.map((m) => m.name)}
+                  inputValue={i.name}
+                  onInputChange={(_, v, reason) => {
+                    if (reason === 'reset' && !v) return;
+                    // picking a menu item fills its unit and price when they are still empty
+                    const found = menuByName.get(key(v));
+                    setItem(i.key, { name: v, ...(found && !i.unit ? { unit: found.unit } : {}), ...(found && !i.price && found.price !== null ? { price: String(found.price) } : {}) });
+                  }}
+                  renderInput={(params) => <TextField {...params} label="Item" inputProps={{ ...params.inputProps, maxLength: LIMITS.itemName }} />}
+                  sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
+                />
                 <TextField size="small" label="Qty" value={i.quantity} onChange={(e) => setItem(i.key, { quantity: e.target.value })} inputProps={{ inputMode: 'decimal' }} error={!Number.isFinite(qty) || qty <= 0} />
                 <TextField size="small" label="Unit" placeholder="tray" value={i.unit} onChange={(e) => setItem(i.key, { unit: e.target.value })} inputProps={{ maxLength: LIMITS.unit }} />
                 <TextField size="small" label="Price each" value={i.price} onChange={(e) => setItem(i.key, { price: e.target.value })} error={price === undefined} InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }} inputProps={{ inputMode: 'decimal' }} sx={{ gridColumn: { xs: '1 / 3', sm: 'auto' } }} />

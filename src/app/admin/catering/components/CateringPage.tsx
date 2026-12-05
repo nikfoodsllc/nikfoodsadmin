@@ -22,6 +22,7 @@ import type { CateringRequestView } from '@/lib/server/catering';
 import RequestDialog from './RequestDialog';
 import { CATERING_API, customerPageUrl } from './shared';
 import FormEditor from './FormEditor';
+import MenuTab from './MenuTab';
 import DefaultItemPicker, { type DefaultItem } from './DefaultItemPicker';
 
 const received = (iso: string) =>
@@ -38,7 +39,7 @@ export default function CateringPage() {
   const { token, isAuthenticated, loading: authLoading } = useAuth();
   const router = useRouter();
   const search = useSearchParams();
-  const [tab, setTab] = useState<'orders' | 'form'>('orders');
+  const [tab, setTab] = useState<'orders' | 'menu' | 'form'>('orders');
   const [requests, setRequests] = useState<CateringRequestView[] | null>(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -130,10 +131,13 @@ export default function CateringPage() {
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2, borderBottom: '1px solid #E5E7EB' }}>
         <Tab value="orders" label={`Requests${requests ? ` (${requests.length})` : ''}`} />
+        <Tab value="menu" label="Menu" />
         <Tab value="form" label="Form" />
       </Tabs>
 
-      {tab === 'form' ? (
+      {tab === 'menu' ? (
+        <MenuTab token={token} onToast={setToast} />
+      ) : tab === 'form' ? (
         <>
           <DefaultItemPicker token={token} value={defaultItem} onChange={setDefaultItem} />
           <FormEditor token={token} onSaved={() => setToast('Form saved. The customer page shows it now.')} />
