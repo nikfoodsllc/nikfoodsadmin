@@ -11,10 +11,20 @@ export interface PurchaseEntry {
   price: number;
   /** ISO time the entry was saved */
   recordedAt: string;
+  /** what the price is for, as written: "1Lb", "5 Lb bag" (optional) */
+  unit?: string;
+  /** price of a whole case (optional) and what a case holds, as written: "12Lb" */
+  casePrice?: number;
+  caseSize?: string;
 }
 
 /** One item at one vendor: its newest price and how many prices were written for that pair. */
 export interface LatestPrice {
+  /** the newest entry (what Edit changes) */
+  id: string;
+  unit?: string;
+  casePrice?: number;
+  caseSize?: string;
   item: string;
   vendor: string;
   price: number;
@@ -38,6 +48,24 @@ export function parsePrice(v: unknown): number | null {
   return Math.round(n * 100) / 100;
 }
 
+const extras = (e: PurchaseEntry) => ({ id: e.id, unit: e.unit, casePrice: e.casePrice, caseSize: e.caseSize });
+
+export const UNIT_MAX = 20;
+
+/** The optional case price: empty -> null (none), a good price -> the number, anything else -> undefined (a mistake). */
+export function parseOptionalPrice(v: unknown): number | null | undefined {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
+  const p = parsePrice(v);
+  return p === null ? undefined : p;
+}
+
+/** "$5.00" or "$5.00 / 1Lb" when the unit is written. */
+export const priceWithUnit = (p: { price: number; unit?: string }): string => `${formatMoney(p.price)}${p.unit ? ` / ${p.unit}` : ''}`;
+
+/** "Case $55.00 (12Lb)" - empty when no case price was written. */
+export const caseText = (p: { casePrice?: number; caseSize?: string }): string =>
+  p.casePrice ? `Case ${formatMoney(p.casePrice)}${p.caseSize ? ` (${p.caseSize})` : ''}` : '';
+
 /** The newest price of every item at every vendor (same time: the later entry in the list wins). */
 export function latestPrices(entries: PurchaseEntry[]): LatestPrice[] {
   const map = new Map<string, LatestPrice>();
@@ -45,9 +73,9 @@ export function latestPrices(entries: PurchaseEntry[]): LatestPrice[] {
     const key = `${nameKey(e.item)}\u0000${nameKey(e.vendor)}`;
     const prev = map.get(key);
     if (!prev) {
-      map.set(key, { item: cleanName(e.item), vendor: cleanName(e.vendor), price: e.price, recordedAt: e.recordedAt, entries: 1 });
+      map.set(key, { ...extras(e), item: cleanName(e.item), vendor: cleanName(e.vendor), price: e.price, recordedAt: e.recordedAt, entries: 1 });
     } else if (e.recordedAt >= prev.recordedAt) {
-      map.set(key, { item: cleanName(e.item), vendor: cleanName(e.vendor), price: e.price, recordedAt: e.recordedAt, entries: prev.entries + 1 });
+      map.set(key, { ...extras(e), item: cleanName(e.item), vendor: cleanName(e.vendor), price: e.price, recordedAt: e.recordedAt, entries: prev.entries + 1 });
     } else {
       map.set(key, { ...prev, entries: prev.entries + 1 });
     }

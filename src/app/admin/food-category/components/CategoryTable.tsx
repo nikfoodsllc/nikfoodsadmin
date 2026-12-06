@@ -152,29 +152,6 @@ function CategoryEntry({
 
   const chips = (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
-      <Chip
-        size="small"
-        label={`#${category.sequence || 0}`}
-        sx={{
-          height: 20,
-          fontSize: 11,
-          bgcolor: '#EEF2FF',
-          color: '#4F8CFF',
-          fontWeight: 600,
-        }}
-      />
-      <Chip
-        size="small"
-        label={typeLabel(category)}
-        sx={{
-          height: 20,
-          fontSize: 11,
-          bgcolor: typeColor(category),
-          color: '#fff',
-          fontWeight: 600,
-        }}
-      />
-      {countChip}
       <Tooltip title={category.isDraft ? 'Hidden from customers. Click to make it available.' : 'Customers can see it. Click to make it unavailable.'}>
         <Chip
           size="small"
@@ -200,6 +177,29 @@ function CategoryEntry({
           }}
         />
       </Tooltip>
+      <Chip
+        size="small"
+        label={`#${category.sequence || 0}`}
+        sx={{
+          height: 20,
+          fontSize: 11,
+          bgcolor: '#EEF2FF',
+          color: '#4F8CFF',
+          fontWeight: 600,
+        }}
+      />
+      <Chip
+        size="small"
+        label={typeLabel(category)}
+        sx={{
+          height: 20,
+          fontSize: 11,
+          bgcolor: typeColor(category),
+          color: '#fff',
+          fontWeight: 600,
+        }}
+      />
+      {countChip}
     </Box>
   );
 

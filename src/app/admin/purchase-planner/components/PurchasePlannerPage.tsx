@@ -22,10 +22,12 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   NAME_MAX,
+  UNIT_MAX,
+  caseText,
   cleanName,
   distinctNames,
   formatMoney,
@@ -34,7 +36,9 @@ import {
   latestPrices,
   lowestPerItem,
   nameKey,
+  parseOptionalPrice,
   parsePrice,
+  priceWithUnit,
   vendorComparison,
   vendorItems,
   type PurchaseEntry,
@@ -69,6 +73,14 @@ function Table({ headers, align, phoneHidden, children }: { headers: string[]; a
 
 const Td = ({ children, right, sx }: { children: React.ReactNode; right?: boolean; sx?: object }) => (
   <Box component="td" sx={{ ...cell, textAlign: right ? 'right' : 'left', ...sx }}>{children}</Box>
+);
+
+/** the price with its unit, and the case price under it when written */
+const Price = ({ p }: { p: { price: number; unit?: string; casePrice?: number; caseSize?: string } }) => (
+  <>
+    {priceWithUnit(p)}
+    {caseText(p) && <Box sx={{ fontSize: 12.5, color: '#6B7280', whiteSpace: 'nowrap' }}>{caseText(p)}</Box>}
+  </>
 );
 
 const diffText = (d: number | null) => (d === null ? '–' : d === 0 ? 'Same' : d > 0 ? `+${formatMoney(d)}` : `−${formatMoney(-d)}`);
@@ -151,6 +163,13 @@ export default function PurchasePlannerPage() {
   const [item, setItem] = useState('');
   const [vendor, setVendor] = useState('');
   const [price, setPrice] = useState('');
+  const [unit, setUnit] = useState('');
+  const [casePrice, setCasePrice] = useState('');
+  const [caseSize, setCaseSize] = useState('');
+  const [editing, setEditing] = useState<PurchaseEntry | null>(null);
+  const [draft, setDraft] = useState({ item: '', vendor: '', price: '', unit: '', casePrice: '', caseSize: '' });
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [note, setNote] = useState('');
@@ -183,7 +202,8 @@ export default function PurchasePlannerPage() {
   const itemNames = useMemo(() => distinctNames(all, 'item'), [all]);
   const vendorNames = useMemo(() => distinctNames(all, 'vendor'), [all]);
   const priceValue = parsePrice(price);
-  const canSave = item.trim().length >= 2 && vendor.trim().length >= 2 && priceValue !== null && !saving;
+  const casePriceBad = parseOptionalPrice(casePrice) === undefined;
+  const canSave = item.trim().length >= 2 && vendor.trim().length >= 2 && priceValue !== null && !casePriceBad && !saving;
 
   const save = async () => {
     if (!token || !canSave) return;
@@ -198,6 +218,9 @@ export default function PurchasePlannerPage() {
           item: itemNames.find((n) => nameKey(n) === nameKey(item)) ?? item,
           vendor: vendorNames.find((n) => nameKey(n) === nameKey(vendor)) ?? vendor,
           price,
+          unit,
+          casePrice,
+          caseSize,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -205,11 +228,52 @@ export default function PurchasePlannerPage() {
       setNote(`Saved: ${json.data.item} at ${json.data.vendor}, ${formatMoney(json.data.price)}`);
       setPrice('');
       setItem('');
+      setUnit('');
+      setCasePrice('');
+      setCaseSize('');
       await load();
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Could not save.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const startEdit = (id: string) => {
+    const e = all.find((x) => x.id === id);
+    if (!e) return;
+    setEditing(e);
+    setDraft({ item: e.item, vendor: e.vendor, price: String(e.price), unit: e.unit ?? '', casePrice: e.casePrice ? String(e.casePrice) : '', caseSize: e.caseSize ?? '' });
+    setEditError('');
+  };
+
+  const draftPrice = parsePrice(draft.price);
+  const draftCaseBad = parseOptionalPrice(draft.casePrice) === undefined;
+  const canSaveEdit = Boolean(editing) && draft.item.trim().length >= 2 && draft.vendor.trim().length >= 2 && draftPrice !== null && !draftCaseBad && !editSaving;
+
+  const saveEdit = async () => {
+    if (!token || !editing || !canSaveEdit) return;
+    setEditSaving(true);
+    setEditError('');
+    try {
+      const res = await fetch(`${API}?id=${encodeURIComponent(editing.id)}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...draft,
+          item: itemNames.find((n) => nameKey(n) === nameKey(draft.item)) ?? draft.item,
+          vendor: vendorNames.find((n) => nameKey(n) === nameKey(draft.vendor)) ?? draft.vendor,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not save.');
+      setEditing(null);
+      setNote('Price updated.');
+      await load();
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -243,6 +307,14 @@ export default function PurchasePlannerPage() {
     <NamePicker label={label} value={value} onChange={set} options={options} placeholder={placeholder} noun={noun} />
   );
 
+  const editButton = (id: string, what: string) => (
+    <Tooltip title="Edit this entry">
+      <IconButton size="small" aria-label={`Edit ${what}`} onClick={() => startEdit(id)} sx={{ color: '#4B5563' }}>
+        <IconPencil size={17} />
+      </IconButton>
+    </Tooltip>
+  );
+
   const history = (list: PurchaseEntry[], title: string) =>
     list.length > 0 && (
       <Box sx={{ mt: 2 }}>
@@ -252,8 +324,9 @@ export default function PurchasePlannerPage() {
             <tr key={h.id}>
               <Td>{formatDate(h.recordedAt)}</Td>
               <Td>{h.vendor}</Td>
-              <Td right>{formatMoney(h.price)}</Td>
-              <Td right sx={{ py: 0.25, width: 44 }}>
+              <Td right><Price p={h} /></Td>
+              <Td right sx={{ py: 0.25, width: 88, whiteSpace: 'nowrap' }}>
+                {editButton(h.id, `${h.item} at ${h.vendor} on ${formatDate(h.recordedAt)}`)}
                 <Tooltip title="Delete this entry">
                   <IconButton size="small" aria-label={`Delete ${h.item} at ${h.vendor} on ${formatDate(h.recordedAt)}`} onClick={() => { setToDelete(h); setDeleteError(''); }} sx={{ color: '#B91C1C' }}>
                     <IconTrash size={17} />
@@ -285,7 +358,7 @@ export default function PurchasePlannerPage() {
           {rows.map((r) => (
             <Box component="tr" key={r.item} onClick={() => setPickedItem(r.item)} sx={{ cursor: 'pointer', '&:hover': { bgcolor: '#FFFBF5' } }}>
               <Td sx={{ fontWeight: 700 }}>{r.item}</Td>
-              <Td right>{formatMoney(r.lowest.price)}</Td>
+              <Td right><Price p={r.lowest} /></Td>
               <Td>{r.lowest.vendor}</Td>
               <Td right>{r.vendors}</Td>
             </Box>
@@ -297,15 +370,16 @@ export default function PurchasePlannerPage() {
     if (rows.length === 0) return <Empty text="No prices for this item." />;
     return (
       <>
-        <Table headers={['Vendor', 'Price', 'Recorded']} align={['left', 'right', 'left']}>
+        <Table headers={['Vendor', 'Price', 'Recorded', '']} align={['left', 'right', 'left', 'right']}>
           {rows.map((r, i) => (
             <tr key={r.vendor}>
               <Td sx={{ fontWeight: 700 }}>
                 {r.vendor}
                 {i === 0 && rows.length > 1 && <Chip size="small" label="Lowest" sx={{ ml: 1, height: 20, fontSize: 11, fontWeight: 700, bgcolor: '#DCFCE7', color: '#166534' }} />}
               </Td>
-              <Td right>{formatMoney(r.price)}</Td>
+              <Td right><Price p={r} /></Td>
               <Td>{formatDate(r.recordedAt)}</Td>
+              <Td right sx={{ py: 0.25, width: 44 }}>{editButton(r.id, `${r.item} at ${r.vendor}`)}</Td>
             </tr>
           ))}
         </Table>
@@ -319,12 +393,13 @@ export default function PurchasePlannerPage() {
     const rows = vendorItems(latest, pickedVendor);
     if (rows.length === 0) return <Empty text="No prices for this vendor." />;
     return (
-      <Table headers={['Item', 'Price', 'Recorded']} align={['left', 'right', 'left']}>
+      <Table headers={['Item', 'Price', 'Recorded', '']} align={['left', 'right', 'left', 'right']}>
         {rows.map((r) => (
           <tr key={r.item}>
             <Td sx={{ fontWeight: 700 }}>{r.item}</Td>
-            <Td right>{formatMoney(r.price)}</Td>
+            <Td right><Price p={r} /></Td>
             <Td>{formatDate(r.recordedAt)}</Td>
+            <Td right sx={{ py: 0.25, width: 44 }}>{editButton(r.id, `${r.item} at ${r.vendor}`)}</Td>
           </tr>
         ))}
       </Table>
@@ -392,6 +467,20 @@ export default function PurchasePlannerPage() {
             {saving ? 'Saving…' : 'Add price'}
           </Button>
         </Box>
+        <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'flex-start', mt: 1.25 }}>
+          <TextField label="Unit (optional)" size="small" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="1Lb" inputProps={{ maxLength: UNIT_MAX }} helperText="What the price is for" sx={{ flex: '1 1 130px', minWidth: 110 }} />
+          <TextField
+            label="Case price (optional)"
+            size="small"
+            value={casePrice}
+            onChange={(e) => setCasePrice(e.target.value)}
+            inputProps={{ inputMode: 'decimal' }}
+            InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }}
+            error={casePriceBad}
+            sx={{ flex: '1 1 150px', minWidth: 130 }}
+          />
+          <TextField label="Case size (optional)" size="small" value={caseSize} onChange={(e) => setCaseSize(e.target.value)} placeholder="12Lb" inputProps={{ maxLength: UNIT_MAX }} helperText="What a case holds" sx={{ flex: '1 1 130px', minWidth: 110 }} />
+        </Box>
         {formError && <Alert severity="error" sx={{ mt: 1.25 }}>{formError}</Alert>}
       </Paper>
 
@@ -428,6 +517,28 @@ export default function PurchasePlannerPage() {
           )}
         </>
       )}
+
+      <Dialog open={Boolean(editing)} onClose={editSaving ? undefined : () => setEditing(null)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Edit price</DialogTitle>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: '8px !important' }}>
+          {nameBox('Item', draft.item, (v) => setDraft((d) => ({ ...d, item: v })), itemNames, 'Item', 'item')}
+          {nameBox('Vendor', draft.vendor, (v) => setDraft((d) => ({ ...d, vendor: v })), vendorNames, 'Vendor', 'vendor')}
+          <Box sx={{ display: 'flex', gap: 1.25 }}>
+            <TextField label="Price" size="small" value={draft.price} onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))} inputProps={{ inputMode: 'decimal' }} InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }} error={draft.price.trim() !== '' && draftPrice === null} sx={{ flex: 1 }} />
+            <TextField label="Unit" size="small" value={draft.unit} onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))} placeholder="1Lb" inputProps={{ maxLength: UNIT_MAX }} sx={{ flex: 1 }} />
+          </Box>
+          <Box sx={{ display: 'flex', gap: 1.25 }}>
+            <TextField label="Case price" size="small" value={draft.casePrice} onChange={(e) => setDraft((d) => ({ ...d, casePrice: e.target.value }))} inputProps={{ inputMode: 'decimal' }} InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }} error={draftCaseBad} sx={{ flex: 1 }} />
+            <TextField label="Case size" size="small" value={draft.caseSize} onChange={(e) => setDraft((d) => ({ ...d, caseSize: e.target.value }))} placeholder="12Lb" inputProps={{ maxLength: UNIT_MAX }} sx={{ flex: 1 }} />
+          </Box>
+          <Typography sx={{ fontSize: 12.5, color: '#6B7280' }}>The date of the entry stays the same.</Typography>
+          {editError && <Alert severity="error">{editError}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setEditing(null)} disabled={editSaving} sx={{ textTransform: 'none' }}>Cancel</Button>
+          <Button variant="contained" onClick={() => void saveEdit()} disabled={!canSaveEdit} sx={{ textTransform: 'none', fontWeight: 700, ...DARK }}>{editSaving ? 'Saving…' : 'Save'}</Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={Boolean(toDelete)} onClose={deleting ? undefined : () => setToDelete(null)} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 800 }}>Delete this price?</DialogTitle>

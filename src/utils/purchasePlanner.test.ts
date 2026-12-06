@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distinctNames, historyOf, itemAcrossVendors, latestPrices, lowestPerItem, parsePrice, vendorComparison, vendorItems, type PurchaseEntry } from './purchasePlanner';
+import { caseText, distinctNames, historyOf, itemAcrossVendors, latestPrices, lowestPerItem, parseOptionalPrice, parsePrice, priceWithUnit, vendorComparison, vendorItems, type PurchaseEntry } from './purchasePlanner';
 
 const e = (id: string, item: string, vendor: string, price: number, day: string): PurchaseEntry => ({ id, item, vendor, price, recordedAt: `2026-12-${day}T10:00:00.000Z` });
 const entries: PurchaseEntry[] = [
@@ -70,5 +70,22 @@ describe('views', () => {
   it('history newest first, optionally one vendor', () => {
     expect(historyOf(entries, 'paneer 5lb').map((h) => h.id)).toEqual(['2', '3', '4', '1']);
     expect(historyOf(entries, 'paneer 5lb', 'PATEL BROTHERS').map((h) => h.id)).toEqual(['2', '1']);
+  });
+  it('unit and case price carry to the newest entry', () => {
+    const withCase: PurchaseEntry = { ...e('9', 'Besan Ladoo', 'Costco', 5, '05'), unit: '1Lb', casePrice: 55, caseSize: '12Lb' };
+    const row = latestPrices([e('8', 'Besan Ladoo', 'Costco', 6, '01'), withCase])[0];
+    expect([row.id, row.unit, row.casePrice, row.caseSize]).toEqual(['9', '1Lb', 55, '12Lb']);
+    expect(priceWithUnit(row)).toBe('$5.00 / 1Lb');
+    expect(caseText(row)).toBe('Case $55.00 (12Lb)');
+    expect(priceWithUnit({ price: 5 })).toBe('$5.00');
+    expect(caseText({})).toBe('');
+    expect(caseText({ casePrice: 40 })).toBe('Case $40.00');
+  });
+  it('optional case price: empty is none, a bad one is a mistake', () => {
+    expect(parseOptionalPrice('')).toBeNull();
+    expect(parseOptionalPrice('  ')).toBeNull();
+    expect(parseOptionalPrice('$55')).toBe(55);
+    expect(parseOptionalPrice('abc')).toBeUndefined();
+    expect(parseOptionalPrice('0')).toBeUndefined();
   });
 });
