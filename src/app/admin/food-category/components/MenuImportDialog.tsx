@@ -37,7 +37,8 @@ import {
   type ImportMode,
   type MatchLevel,
 } from '@/utils/menuImport';
-import { comboExtras, type FamilyItem } from '@/utils/comboFamily';
+import { comboExtras, comboFamilyKey, type FamilyItem } from '@/utils/comboFamily';
+import { optionLabel } from '@/utils/comboPlacement';
 
 type ImportItem = FamilyItem;
 
@@ -126,6 +127,21 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
     onClose();
   };
 
+  /** an extra as the combo lists it: name, size, quantity and price when not zero (looked up in the matched combo, then its other sizes) */
+  const extraLabel = (comboId: string | null, extraId: string) => {
+    const name = byId.get(extraId)?.name ?? 'Unknown item';
+    const combo = comboId ? byId.get(comboId) : undefined;
+    if (!combo) return name;
+    const key = comboFamilyKey(combo.name);
+    const pool = [combo, ...items.filter((i) => i._id !== combo._id && i.itemType === 'combo' && comboFamilyKey(i.name) === key)];
+    for (const c of pool) {
+      for (const sec of c.sections ?? []) {
+        const o = (sec.selectedItems ?? []).find((x) => String(x?.item ?? '') === extraId);
+        if (o) return optionLabel(name, o.portion, o.quantity, o.price);
+      }
+    }
+    return name;
+  };
   const extrasFor = (itemId: string | null) => (itemId ? comboExtras(itemId, items).map((id) => ({ id, on: true })) : []);
 
   const read = () => {
@@ -373,7 +389,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
                               disabled={!r.on}
                               sx={{ mr: 0, minWidth: 0, '& .MuiFormControlLabel-label': { fontSize: 15, overflowWrap: 'anywhere' } }}
                               control={<Checkbox size="small" checked={x.on} onChange={(e) => setExtra(di, ri, x.id, e.target.checked)} sx={{ p: 0.5 }} />}
-                              label={byId.get(x.id)?.name ?? 'Unknown item'}
+                              label={extraLabel(r.itemId, x.id)}
                             />
                           ))}
                         </Box>

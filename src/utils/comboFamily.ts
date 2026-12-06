@@ -12,7 +12,7 @@ export interface FamilyItem {
   name: string;
   itemType?: string;
   available?: boolean;
-  sections?: Array<{ selectedItems?: Array<{ item?: unknown }> }>;
+  sections?: Array<{ selectedItems?: Array<{ item?: unknown; portion?: string; quantity?: number; price?: number }> }>;
 }
 
 /** retired items ("DECOMM_Chole Bhature Combo") are never added on their own */
