@@ -17,7 +17,7 @@ import {
   DialogContent,
   DialogActions,
 } from '@mui/material';
-import { IconArrowLeft, IconCheck, IconEyeOff, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowLeft, IconCheck, IconEye, IconEyeOff, IconPlus, IconTrash } from '@tabler/icons-react';
 import { FoodCategory, CategoryDayWiseItem } from '@/types/order';
 import { useAuth } from '@/contexts/AuthContext';
 import DayWiseItemSelector from '../../components/DayWiseItemSelector';
@@ -539,6 +539,8 @@ export default function CategoryItemsPage() {
     }
   };
 
+  const [confirmHide, setConfirmHide] = useState(false);
+
   const handleMakeAvailable = async () => {
     if (await setCategoryHidden(false)) showSnackbar(`${category?.name} is available to customers again`);
   };
@@ -824,6 +826,24 @@ export default function CategoryItemsPage() {
                 fontWeight: 500,
               }}
             />
+            <Chip
+              size="small"
+              clickable
+              role="switch"
+              aria-checked={!category.isDraft}
+              aria-label={`${category.name}: ${category.isDraft ? 'unavailable' : 'available'}`}
+              icon={category.isDraft ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+              label={category.isDraft ? 'Unavailable' : 'Available'}
+              disabled={availabilityBusy || (category.isDraft && (saving || unsaved))}
+              onClick={() => (category.isDraft ? void handleMakeAvailable() : setConfirmHide(true))}
+              sx={{
+                fontWeight: 700,
+                bgcolor: category.isDraft ? '#FEE2E2' : '#DCFCE7',
+                color: category.isDraft ? '#B91C1C' : '#166534',
+                '& .MuiChip-icon': { color: 'inherit' },
+                '&:hover': { bgcolor: category.isDraft ? '#FECACA' : '#BBF7D0' },
+              }}
+            />
           </Box>
         </Box>
 
@@ -862,6 +882,27 @@ export default function CategoryItemsPage() {
           {unsaved ? 'Check the menu and press Save Changes first.' : 'When the menu looks right, make it available.'}
         </Alert>
       )}
+
+      <Dialog open={confirmHide} onClose={() => setConfirmHide(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Hide {category.name}?</DialogTitle>
+        <DialogContent>
+          <Typography>Customers will not see it until you make it available again.</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmHide(false)}>Keep</Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={availabilityBusy}
+            onClick={async () => {
+              if (await setCategoryHidden(true)) showSnackbar(`${category.name} is now hidden from customers`);
+              setConfirmHide(false);
+            }}
+          >
+            Hide
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Main Content */}
       <Paper
