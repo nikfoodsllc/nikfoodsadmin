@@ -75,6 +75,8 @@ describe('helpers', () => {
     expect([cleanQuantity('4'), cleanQuantity(0), cleanQuantity(500), cleanQuantity('x')]).toEqual([4, 1, 99, 1]);
     expect(optionLabel('Chapati', '', 4)).toBe('Chapati x4');
     expect(optionLabel('Dal Makhni', '12Oz', 1)).toBe('Dal Makhni 12Oz');
+    expect(optionLabel('Dal Makhni', '12Oz', 1, 2)).toBe('Dal Makhni 12Oz +$2');
+    expect(optionLabel('Chapati', '', 4, 0)).toBe('Chapati x4');
     const flat = flattenComboItems([{ selectedItems: [optionFor(dal, '12Oz', 2)] }, { selectedItems: [{ item: 'r', price: 0, portionId: 'r-default' }] }]);
     expect(flat).toEqual([
       { item: 'dal', portion: '12Oz', price: 0, portionId: 'dal-12Oz', isDefault: undefined, isAvailable: true, quantity: 2 },

@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       const optionIds = [...new Set(plan.flatMap((c) => [...c.before, ...c.after].map((o) => String(o.item))))].filter((id) => ObjectId.isValid(id));
       const named = optionIds.length ? await db.read<Doc>('fooditems', { _id: { $in: optionIds.map((id) => new ObjectId(id)) } } as never, { projection: { name: 1 } } as never) : { success: true, data: [] as Doc[] };
       const names = new Map(((named.success && named.data ? named.data : []) as Doc[]).map((d) => [String(d._id), String(d.name ?? '')]));
-      const label = (o: ComboOption) => ({ label: optionLabel(names.get(String(o.item)) ?? 'Unknown item', o.portion, o.quantity), isDefault: o.isDefault === true });
+      const label = (o: ComboOption) => ({ label: optionLabel(names.get(String(o.item)) ?? 'Unknown item', o.portion, o.quantity, o.price), isDefault: o.isDefault === true });
       const stamps: Record<string, string> = {};
       plan.forEach((c) => (stamps[c.comboId] = stampOf(c.comboId)));
       return NextResponse.json({
