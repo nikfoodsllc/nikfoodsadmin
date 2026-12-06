@@ -693,10 +693,7 @@ const allDateLabels = useMemo(() => {
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-        <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
-          Date-wise Item Assignment
-        </Typography>
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
           {onMenuImported && (
             <Chip
               icon={<IconClipboardText size={22} />}
@@ -708,6 +705,11 @@ const allDateLabels = useMemo(() => {
               sx={{ height: 44, borderRadius: 22, px: 1, fontSize: 17, fontWeight: 600, '& .MuiChip-label': { px: 1.25 } }}
             />
           )}
+          <Typography variant="h6" sx={{ fontWeight: 600, color: '#333' }}>
+            Date-wise Item Assignment
+          </Typography>
+        </Box>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <Tooltip title="Unchecks all date assignments except locked rows">
             <Chip
               label="Clear All"
