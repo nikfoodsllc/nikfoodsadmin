@@ -37,7 +37,8 @@ import {
   type ImportMode,
   type MatchLevel,
 } from '@/utils/menuImport';
-import { comboExtras, type FamilyItem } from '@/utils/comboFamily';
+import { comboExtras, comboFamilyKey, type FamilyItem } from '@/utils/comboFamily';
+import { optionLabel } from '@/utils/comboPlacement';
 
 type ImportItem = FamilyItem;
 
@@ -126,6 +127,21 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
     onClose();
   };
 
+  /** an extra as the combo lists it: name, size, quantity and price when not zero (looked up in the matched combo, then its other sizes) */
+  const extraLabel = (comboId: string | null, extraId: string) => {
+    const name = byId.get(extraId)?.name ?? 'Unknown item';
+    const combo = comboId ? byId.get(comboId) : undefined;
+    if (!combo) return name;
+    const key = comboFamilyKey(combo.name);
+    const pool = [combo, ...items.filter((i) => i._id !== combo._id && i.itemType === 'combo' && comboFamilyKey(i.name) === key)];
+    for (const c of pool) {
+      for (const sec of c.sections ?? []) {
+        const o = (sec.selectedItems ?? []).find((x) => String(x?.item ?? '') === extraId);
+        if (o) return optionLabel(name, o.portion, o.quantity, o.price);
+      }
+    }
+    return name;
+  };
   const extrasFor = (itemId: string | null) => (itemId ? comboExtras(itemId, items).map((id) => ({ id, on: true })) : []);
 
   const read = () => {
@@ -339,10 +355,10 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
                         sx={{ gridRow: { xs: 'span 2', sm: 'auto' }, alignSelf: { xs: 'start', sm: 'center' } }}
                       />
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
+                        <Typography sx={{ color: 'text.secondary', overflowWrap: 'anywhere', fontSize: 15 }}>
                           {r.typed}
                         </Typography>
-                        <Chip size="small" label={chip.label} sx={{ display: { sm: 'none' }, height: 20, fontSize: 11, bgcolor: chip.bg, color: chip.fg, fontWeight: 600 }} />
+                        <Chip size="small" label={chip.label} sx={{ display: { sm: 'none' }, height: 22, fontSize: 12.5, bgcolor: chip.bg, color: chip.fg, fontWeight: 600 }} />
                       </Box>
                       <Box sx={{ display: { xs: 'none', sm: 'flex' }, color: 'text.disabled' }}>
                         <IconArrowRight size={16} />
@@ -361,19 +377,19 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
                           '& .MuiOutlinedInput-root': { bgcolor: r.itemId ? (r.level === 'check' ? '#FFF8EA' : 'transparent') : '#FFF4F1' },
                         }}
                       />
-                      <Chip size="small" label={chip.label} sx={{ display: { xs: 'none', sm: 'inline-flex' }, height: 22, fontSize: 11, bgcolor: chip.bg, color: chip.fg, fontWeight: 600 }} />
+                      <Chip size="small" label={chip.label} sx={{ display: { xs: 'none', sm: 'inline-flex' }, height: 24, fontSize: 12.5, bgcolor: chip.bg, color: chip.fg, fontWeight: 600 }} />
                       {r.extras.length > 0 && (
                         <Box sx={{ gridColumn: { xs: '2 / -1', sm: '2 / -1' }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0, minWidth: 0 }}>
-                          <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+                          <Typography color="text.secondary" sx={{ mr: 0.5, fontSize: 14 }}>
                             Also adds:
                           </Typography>
                           {r.extras.map((x) => (
                             <FormControlLabel
                               key={x.id}
                               disabled={!r.on}
-                              sx={{ mr: 0, minWidth: 0, '& .MuiFormControlLabel-label': { fontSize: 13, overflowWrap: 'anywhere' } }}
+                              sx={{ mr: 0, minWidth: 0, '& .MuiFormControlLabel-label': { fontSize: 15, overflowWrap: 'anywhere' } }}
                               control={<Checkbox size="small" checked={x.on} onChange={(e) => setExtra(di, ri, x.id, e.target.checked)} sx={{ p: 0.5 }} />}
-                              label={byId.get(x.id)?.name ?? 'Unknown item'}
+                              label={extraLabel(r.itemId, x.id)}
                             />
                           ))}
                         </Box>
@@ -385,10 +401,10 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
             ))}
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: { xs: 1.25, sm: 1.5 }, mb: 1.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                <Typography sx={{ fontWeight: 700 }}>Combos</Typography>
+                <Typography sx={{ fontWeight: 700, fontSize: 17 }}>Combos</Typography>
                 {comboLoading && <CircularProgress size={14} />}
               </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              <Typography color="text.secondary" sx={{ mb: 1, fontSize: 14.5 }}>
                 From each item&apos;s Combo Slot: the first veg curry, vegetable and non-veg dish of a day go into that day&apos;s combos, more become extra choices. Ticked changes are saved to the combos when you press the button below.
               </Typography>
               {comboError && (
@@ -414,10 +430,10 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
                       sx={{ pt: 0.25 }}
                     />
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                      <Typography sx={{ fontWeight: 600, fontSize: 15.5, overflowWrap: 'anywhere' }}>
                         {formatDateWithDay(c.date)} · {c.comboName}
                       </Typography>
-                      <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                      <Typography sx={{ fontSize: 15, lineHeight: 1.5, overflowWrap: 'anywhere' }}>
                         {c.sectionTitle}: <strong>{c.after.find((o) => o.isDefault)?.label}</strong>
                         {was ? <span style={{ color: '#6B7280' }}> (was {was})</span> : null}
                         {extra.length > 0 ? <span style={{ color: '#6B7280' }}>; also a choice: {extra.join(', ')}</span> : null}
@@ -432,7 +448,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
                 );
               })}
               {comboPlan && comboPlan.notSet.length > 0 && (
-                <Typography variant="caption" sx={{ display: 'block', mt: 1, color: '#8A5A00', overflowWrap: 'anywhere' }}>
+                <Typography sx={{ display: 'block', mt: 1, fontSize: 14, color: '#8A5A00', overflowWrap: 'anywhere' }}>
                   No Combo Slot yet (left out of the combos): {comboPlan.notSet.join(', ')}. Set it in Food Items.
                 </Typography>
               )}
