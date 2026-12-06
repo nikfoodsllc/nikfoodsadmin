@@ -6,6 +6,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   CircularProgress,
   InputAdornment,
   Paper,
@@ -19,6 +20,7 @@ import { IconCalendarEvent, IconCopy, IconExternalLink, IconSearch, IconUsers } 
 import { useAuth } from '@/contexts/AuthContext';
 import { formatDay, formatMoney, formatPhone, pickedItems } from '@/utils/catering';
 import type { CateringRequestView } from '@/lib/server/catering';
+import { CATERING_DATE_PRESETS, cateringToday, customRangeProblem, dateRangeFor, inDateRange, sortForPreset, type CateringDatePreset } from '@/utils/cateringDates';
 import RequestDialog from './RequestDialog';
 import { CATERING_API, customerPageUrl } from './shared';
 import FormEditor from './FormEditor';
@@ -43,6 +45,8 @@ export default function CateringPage() {
   const [requests, setRequests] = useState<CateringRequestView[] | null>(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [preset, setPreset] = useState<CateringDatePreset>('all');
+  const [custom, setCustom] = useState({ from: '', to: '' });
   const [openId, setOpenId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [defaultItem, setDefaultItem] = useState<DefaultItem | null>(null);
@@ -88,12 +92,16 @@ export default function CateringPage() {
 
   const shown = useMemo(() => {
     const words = norm(query).split(' ').filter(Boolean);
-    return (requests ?? []).filter((r) => {
+    const range = dateRangeFor(preset, cateringToday(), custom);
+    const matching = (requests ?? []).filter((r) => {
+      if (!inDateRange(r.eventDate, range)) return false;
       if (!words.length) return true;
       const hay = norm([r.requestNo, r.contact.name, r.contact.email, r.contact.phone, formatPhone(r.contact.phone), r.location, r.guests, formatDay(r.eventDate), r.eventDate].join(' '));
       return words.every((w) => hay.includes(w));
     });
-  }, [requests, query]);
+    return sortForPreset(matching, preset);
+  }, [requests, query, preset, custom]);
+  const customProblem = preset === 'custom' ? customRangeProblem(custom.from, custom.to) : '';
 
   const copyLink = async () => {
     try {
@@ -154,6 +162,34 @@ export default function CateringPage() {
               sx={{ flex: '1 1 260px' }}
               InputProps={{ startAdornment: <InputAdornment position="start"><IconSearch size={16} /></InputAdornment> }}
             />
+          </Box>
+          <Box sx={{ mb: 2 }}>
+            <Typography sx={{ fontSize: 12.5, color: '#6B7280', mb: 0.75 }}>Event date</Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+              {CATERING_DATE_PRESETS.map((p) => (
+                <Chip
+                  key={p.value}
+                  label={p.label}
+                  clickable
+                  onClick={() => setPreset(p.value)}
+                  color={preset === p.value ? 'primary' : 'default'}
+                  variant={preset === p.value ? 'filled' : 'outlined'}
+                  sx={{ fontWeight: 600 }}
+                />
+              ))}
+            </Box>
+            {preset === 'custom' && (
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.25 }}>
+                <TextField size="small" type="date" label="From" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} InputLabelProps={{ shrink: true }} sx={{ flex: '1 1 150px' }} />
+                <TextField size="small" type="date" label="To" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} InputLabelProps={{ shrink: true }} sx={{ flex: '1 1 150px' }} error={Boolean(customProblem)} helperText={customProblem || undefined} />
+              </Box>
+            )}
+            {requests && (preset !== 'all' || query.trim()) && (
+              <Typography sx={{ fontSize: 12.5, color: '#6B7280', mt: 1 }}>
+                Showing {shown.length} of {requests.length}
+                {preset === 'all' ? '' : preset === 'past' ? ', most recent event first' : ', soonest event first'}
+              </Typography>
+            )}
           </Box>
           {!requests ? (
             <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
