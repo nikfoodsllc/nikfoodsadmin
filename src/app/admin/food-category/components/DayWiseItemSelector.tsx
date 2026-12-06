@@ -699,13 +699,13 @@ const allDateLabels = useMemo(() => {
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {onMenuImported && (
             <Chip
-              icon={<IconClipboardText size={16} />}
+              icon={<IconClipboardText size={22} />}
               label="Import menu"
               onClick={() => setImportOpen(true)}
               disabled={disabled || loading}
               color="primary"
               variant="outlined"
-              size="small"
+              sx={{ height: 44, borderRadius: 22, px: 1, fontSize: 17, fontWeight: 600, '& .MuiChip-label': { px: 1.25 } }}
             />
           )}
           <Tooltip title="Unchecks all date assignments except locked rows">
