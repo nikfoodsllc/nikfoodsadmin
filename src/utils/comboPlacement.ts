@@ -116,6 +116,6 @@ export function flattenComboItems(sections: ComboSection[]): ComboOption[] {
 }
 
 /** "Dal Makhni 12Oz x2" for previews. */
-export function optionLabel(name: string, portion?: string, quantity?: number): string {
-  return [name, portion || '', quantity && quantity > 1 ? `x${quantity}` : ''].filter(Boolean).join(' ');
+export function optionLabel(name: string, portion?: string, quantity?: number, price?: number): string {
+  return [name, portion || '', quantity && quantity > 1 ? `x${quantity}` : '', price && price > 0 ? `+$${Number(price.toFixed(2))}` : ''].filter(Boolean).join(' ');
 }
