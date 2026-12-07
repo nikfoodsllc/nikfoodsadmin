@@ -228,8 +228,8 @@ export default function BusinessDashboardPage() {
       </Box>
       {preset === 'custom' && tab !== 'drivers' && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mt: 1 }}>
-          <TextField size="small" type="date" label="From" value={customDraft.from} onChange={(e) => setCustomDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: 165 }} />
-          <TextField size="small" type="date" label="To" value={customDraft.to} onChange={(e) => setCustomDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: 165 }} />
+          <TextField size="small" type="date" label="From" value={customDraft.from} onChange={(e) => setCustomDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} sx={{ width: 165 }} />
+          <TextField size="small" type="date" label="To" value={customDraft.to} onChange={(e) => setCustomDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} sx={{ width: 165 }} />
           <Button variant="contained" onClick={applyCustom} sx={{ height: 40 }}>Show</Button>
           {customError && <Typography variant="body2" color="error" sx={{ width: '100%' }}>{customError}</Typography>}
         </Box>
