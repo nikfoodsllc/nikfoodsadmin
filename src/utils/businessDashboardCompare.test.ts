@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { compareRangeFor, compareRows, emptyTotals, isCompareMode } from './businessDashboard';
+import { compareRangeFor, compareRows, emptyTotals, fullPriorPeriod, isCompareMode } from './businessDashboard';
 
 const range = { from: '2026-11-01', to: '2026-11-14' };
 
 describe('compareRangeFor', () => {
   it('prior period = same length right before', () => {
     expect(compareRangeFor('previous', range, null)).toEqual({ from: '2026-10-18', to: '2026-10-31' });
+  });
+  it('a to-date period compares with the whole period before it', () => {
+    // this week so far (Sat Dec 5 - Mon Dec 7) -> all of last week, Sat Nov 28 - Fri Dec 4
+    expect(compareRangeFor('previous', { from: '2026-12-05', to: '2026-12-07' }, null, 'week')).toEqual({ from: '2026-11-28', to: '2026-12-04' });
+    // Saturday itself, a one-day week so far
+    expect(fullPriorPeriod('week', { from: '2026-12-05', to: '2026-12-05' })).toEqual({ from: '2026-11-28', to: '2026-12-04' });
+    expect(compareRangeFor('previous', { from: '2026-12-01', to: '2026-12-07' }, null, 'month')).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    expect(fullPriorPeriod('month', { from: '2026-03-01', to: '2026-03-02' })).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+    expect(fullPriorPeriod('month', { from: '2026-01-01', to: '2026-01-05' })).toEqual({ from: '2025-12-01', to: '2025-12-31' });
+    expect(compareRangeFor('previous', { from: '2026-01-01', to: '2026-12-07' }, null, 'year')).toEqual({ from: '2025-01-01', to: '2025-12-31' });
+    // other modes ignore it
+    expect(compareRangeFor('lastYear', { from: '2026-12-05', to: '2026-12-07' }, null, 'week')).toEqual({ from: '2025-12-05', to: '2025-12-07' });
   });
   it('last year = same dates a year earlier', () => {
     expect(compareRangeFor('lastYear', range, null)).toEqual({ from: '2025-11-01', to: '2025-11-14' });
