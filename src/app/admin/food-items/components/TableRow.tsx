@@ -11,6 +11,7 @@ import ComboSlotBadge from './ComboSlotBadge';
 import AllergenBadges from './AllergenBadges';
 import StickerBadge from './StickerBadge';
 import ChefsPickBadge from './ChefsPickBadge';
+import BiteTheoryBadge from './BiteTheoryBadge';
 import UpsellBadge from './UpsellBadge';
 import InstructionsBadge from './InstructionsBadge';
 import StockBadge from './StockBadge';
@@ -33,6 +34,7 @@ interface FoodItem {
   splitSticker?: 'yes' | 'no';
   heatingInstructions?: string;
   chefsPick?: boolean;
+  biteTheory?: boolean;
   upsell?: boolean;
   allowInstructions?: boolean;
   allergens?: string[];
@@ -313,6 +315,12 @@ export default function TableRow({ item, index, columns, onEdit, onDelete, onDup
     chefsPick: (
       <TableCell sx={{ padding: '8px', verticalAlign: 'middle' }}>
         <ChefsPickBadge value={item.chefsPick} />
+      </TableCell>
+    ),
+    // Bite Theory: Yes / No (admin only)
+    biteTheory: (
+      <TableCell sx={{ padding: '8px', verticalAlign: 'middle' }}>
+        <BiteTheoryBadge value={item.biteTheory} />
       </TableCell>
     ),
     // Upsell before checkout: Yes / No
