@@ -61,11 +61,15 @@ describe('menu email', () => {
     const count = (h: string, s: string) => h.split(s).length - 1;
     const v = { firstName: 'A', orderNumber: '1', date: 'd' };
     expect(count(buildMenuEmailHtml(data(2)), 'cid:app-store-badge')).toBe(1);
-    for (const tpl of EMAIL_TEMPLATES) expect(count(tpl.html, 'cid:app-store-badge') + count(tpl.html, 'apps.apple.com/app/id') > 0, tpl.id).toBe(true);
+    expect(count(buildMenuEmailHtml(data(2)), 'cid:google-play-badge')).toBe(1);
+    // each ready-made design invites people to the app: the two badges, or (the app announcement) a button to /app, which sends each phone to its store
+    for (const tpl of EMAIL_TEMPLATES) expect(count(tpl.html, 'cid:app-store-badge') + count(tpl.html, 'www.nikfoods.com/app') > 0, tpl.id).toBe(true);
+    for (const tpl of EMAIL_TEMPLATES) expect(count(previewHtml(tpl.html, v), 'google-play-badge.png') <= 1, tpl.id).toBe(true);
     for (const tpl of EMAIL_TEMPLATES) expect(count(previewHtml(tpl.html, v), 'app-store-badge.png') <= 1, tpl.id).toBe(true);
     // pasted HTML without a badge gets one in the preview, like the real send; one with its own is not doubled
     expect(count(previewHtml('<p>Hi</p>', v), 'app-store-badge.png')).toBe(1);
     expect(count(previewHtml('<html><body><img src="cid:app-store-badge"></body></html>', v), 'app-store-badge.png')).toBe(1);
+    expect(count(previewHtml('<p>Hi</p>', v), 'google-play-badge.png')).toBe(1);
   });
 });
 
