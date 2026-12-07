@@ -37,6 +37,7 @@ import {
   spiceLineText,
   deliveryNote,
   filterBlockBySearch,
+  splitBiteTheory,
   validateRange,
   type DayRange,
   type KitchenBlock,
@@ -160,6 +161,18 @@ const PREP_GROUPS: Array<{ key: 'cooked' | 'ready_to_eat' | 'none'; label: strin
 ];
 const prepKey = (prep: 'cooked' | 'ready_to_eat' | null | undefined): 'cooked' | 'ready_to_eat' | 'none' => (prep === 'cooked' ? 'cooked' : prep === 'ready_to_eat' ? 'ready_to_eat' : 'none');
 
+/** The small purple heading over the Bite Theory items of a group (they are listed together, A to Z). */
+function BiteTheoryHeading({ count }: { count: number }) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, py: 0.5, bgcolor: '#F5F3FF', borderTop: '1px dashed #DDD6FE' }}>
+      <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#5B21B6' }}>Bite Theory (BT)</Typography>
+      <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#5B21B6' }}>
+        {count} {count === 1 ? 'item' : 'items'}
+      </Typography>
+    </Box>
+  );
+}
+
 /** The items and the combos to pack of one day or of the whole range, split into Cooked, Ready to eat and Prep Type N/A. Tapping an item or combo traces it to the orders. */
 function BlockBody({
   items,
@@ -195,17 +208,28 @@ function BlockBody({
             </Typography>
           </Box>
           <Box sx={{ px: 2, py: 0.5 }}>
-            {g.items.map((item) => (
+            {splitBiteTheory(g.items).other.map((item) => (
               <ItemRow key={item.name} item={item} onSelect={() => onSelectItem(item.name)} />
             ))}
           </Box>
+          {splitBiteTheory(g.items).bt.length > 0 && (
+            <>
+              <BiteTheoryHeading count={splitBiteTheory(g.items).bt.length} />
+              <Box sx={{ px: 2, py: 0.5 }}>
+                {splitBiteTheory(g.items).bt.map((item) => (
+                  <ItemRow key={item.name} item={item} onSelect={() => onSelectItem(item.name)} />
+                ))}
+              </Box>
+            </>
+          )}
       {g.combos.length > 0 && (
         <Box sx={{ px: 2, py: 1.25, borderTop: '1px solid #E5E7EB', bgcolor: '#FFFBEB' }}>
           <Typography sx={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#92400E', mb: 0.5 }}>
             Combos to pack
           </Typography>
-          {g.combos.map((combo) => (
+          {[...splitBiteTheory(g.combos).other, ...splitBiteTheory(g.combos).bt].map((combo, index, all) => (
             <Box key={combo.name} sx={{ py: 0.75 }}>
+              {combo.bt && !all[index - 1]?.bt && <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#5B21B6', mb: 0.25 }}>Bite Theory (BT)</Typography>}
               <Box
                 role="button"
                 tabIndex={0}

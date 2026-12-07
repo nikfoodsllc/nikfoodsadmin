@@ -37,12 +37,17 @@ describe('foodItemFilterParams', () => {
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, comboSlot: 'veg_curry' })).toEqual([['comboSlot', 'veg_curry']]);
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, comboSlot: 'not_set' })).toEqual([['comboSlot', 'not_set']]);
   });
+  it('sends the Bite Theory filter', () => {
+    expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, biteTheory: 'yes' })).toEqual([['biteTheory', 'yes']]);
+    expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, biteTheory: 'no' })).toEqual([['biteTheory', 'no']]);
+  });
+
   it('sends the sticker filter', () => {
     expect(foodItemFilterParams({ ...DEFAULT_FOOD_ITEM_FILTERS, sticker: 'yes' })).toEqual([['sticker', 'yes']]);
   });
 
   it('sends all four together', () => {
-    expect(foodItemFilterParams({ veg: 'true', available: 'false', itemType: 'combo', preparation: 'cooked', comboSlot: 'all', allergen: 'all', sticker: 'all', splitSticker: 'all', heating: 'all', chefsPick: 'all', upsell: 'all', allowInstructions: 'all', stock: 'all', category: 'all', subCategory: 'all' })).toEqual([
+    expect(foodItemFilterParams({ veg: 'true', available: 'false', itemType: 'combo', preparation: 'cooked', comboSlot: 'all', allergen: 'all', sticker: 'all', splitSticker: 'all', heating: 'all', chefsPick: 'all', biteTheory: 'all', upsell: 'all', allowInstructions: 'all', stock: 'all', category: 'all', subCategory: 'all' })).toEqual([
       ['veg', 'true'],
       ['available', 'false'],
       ['itemType', 'combo'],

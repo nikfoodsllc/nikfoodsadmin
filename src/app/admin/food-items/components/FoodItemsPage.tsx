@@ -75,6 +75,7 @@ interface FoodItem {
   splitSticker?: StickerFlag;
   heatingInstructions?: string;
   chefsPick?: boolean;
+  biteTheory?: boolean;
   upsell?: boolean;
   allowInstructions?: boolean;
   allergens?: string[];
@@ -174,7 +175,7 @@ interface ComboFoodItem {
   isDraft?: boolean;
 }
 
-type BulkField = 'available' | 'veg' | 'chefsPick' | 'upsell' | 'allowInstructions' | 'preparation' | 'comboSlot' | 'allergens' | 'sticker' | 'splitSticker' | 'heating';
+type BulkField = 'available' | 'veg' | 'chefsPick' | 'upsell' | 'allowInstructions' | 'biteTheory' | 'preparation' | 'comboSlot' | 'allergens' | 'sticker' | 'splitSticker' | 'heating';
 
 export default function FoodItemsPage() {
   const { token, loading: authLoading, isAuthenticated, logout } = useAuth();
@@ -555,7 +556,7 @@ export default function FoodItemsPage() {
   };
 
   // Available (on / off) and Veg / Non-Veg: both are shown to customers, so the server also refreshes the menu
-  const applyFlag = async (field: 'available' | 'veg' | 'chefsPick' | 'upsell' | 'allowInstructions', value: boolean) => {
+  const applyFlag = async (field: 'available' | 'veg' | 'chefsPick' | 'upsell' | 'allowInstructions' | 'biteTheory', value: boolean) => {
     if (selectedIds.size === 0) return;
     try {
       setBulkLoading(true);
@@ -566,7 +567,7 @@ export default function FoodItemsPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Failed to update items');
-      const label = field === 'available' ? (value ? 'Available' : 'Unavailable') : field === 'chefsPick' ? (value ? "Chef's Pick: Yes" : "Chef's Pick: No") : field === 'upsell' ? (value ? 'Upsell: Yes' : 'Upsell: No') : field === 'allowInstructions' ? (value ? 'Special Instructions: Yes' : 'Special Instructions: No') : value ? 'Veg' : 'Non-Veg';
+      const label = field === 'available' ? (value ? 'Available' : 'Unavailable') : field === 'chefsPick' ? (value ? "Chef's Pick: Yes" : "Chef's Pick: No") : field === 'biteTheory' ? (value ? 'Bite Theory: Yes' : 'Bite Theory: No') : field === 'upsell' ? (value ? 'Upsell: Yes' : 'Upsell: No') : field === 'allowInstructions' ? (value ? 'Special Instructions: Yes' : 'Special Instructions: No') : value ? 'Veg' : 'Non-Veg';
       showSnackbar(`${selectedIds.size} ${selectedIds.size === 1 ? 'item' : 'items'} set to ${label}`);
       setSelectedIds(new Set());
       setBulkField(null);
@@ -908,6 +909,7 @@ export default function FoodItemsPage() {
               <ToggleButton value="available">Available</ToggleButton>
               <ToggleButton value="veg">Veg/Non-Veg</ToggleButton>
               <ToggleButton value="chefsPick">Chef&apos;s Pick</ToggleButton>
+              <ToggleButton value="biteTheory">Bite Theory</ToggleButton>
               <ToggleButton value="upsell">Upsell</ToggleButton>
               <ToggleButton value="allowInstructions">Special Instructions</ToggleButton>
               <ToggleButton value="preparation">Preparation Type</ToggleButton>
@@ -949,6 +951,17 @@ export default function FoodItemsPage() {
                 Yes
               </Button>
               <Button size="small" variant="outlined" disabled={bulkLoading} onClick={() => applyFlag('chefsPick', false)} sx={{ textTransform: 'none' }}>
+                No
+              </Button>
+            </Box>
+          )}
+          {bulkField === 'biteTheory' && (
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+              <Typography sx={{ fontSize: 13, color: '#3730A3' }}>Set Bite Theory to:</Typography>
+              <Button size="small" variant="contained" disabled={bulkLoading} onClick={() => applyFlag('biteTheory', true)} sx={{ textTransform: 'none', backgroundColor: '#7C3AED', '&:hover': { backgroundColor: '#6D28D9' } }}>
+                Yes
+              </Button>
+              <Button size="small" variant="outlined" disabled={bulkLoading} onClick={() => applyFlag('biteTheory', false)} sx={{ textTransform: 'none' }}>
                 No
               </Button>
             </Box>
