@@ -25,6 +25,8 @@ export interface BannerInput {
 }
 
 export const APP_STORE_URL = 'https://apps.apple.com/us/app/id6767141830';
+/** One link for both phones (the customer site sends an iPhone to the App Store and an Android phone to Google Play); a new pop-up starts with it. */
+export const APP_LINK_URL = 'https://www.nikfoods.com/app';
 export const DEFAULT_HIDE_DAYS = 30;
 export const MIN_HIDE_DAYS = 1;
 export const MAX_HIDE_DAYS = 365;

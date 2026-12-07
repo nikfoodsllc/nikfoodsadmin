@@ -44,15 +44,15 @@ PICTURES
 - Logo: <img src="cid:nikfoods-logo" alt="NikFoods" width="150" style="display:block;margin:0 auto;"> on the dark #1E1409 strip. Use exactly cid:nikfoods-logo (the tool attaches the logo). Do not invent logo URLs.
 
 ALWAYS INVITE PEOPLE TO GET THE APP (every email, no exception)
-- Every email must invite the reader to download the NikFoods iPhone app from the App Store, whatever the email is about. Put it in its own quiet block between the sign-off and the footer divider, centred, with the same breathing room as the other blocks.
-- The block is: one short line in 15px #54442F, then the App Store badge as a link. Write the line to fit the message and keep it under 8 words, for example "Order faster in our app", "Your menu, one tap away", or "Get the NikFoods app". Never "Download now!!" and never more than one line.
-- The badge, exactly as written: <a href="https://apps.apple.com/us/app/id6767141830" style="display:inline-block;margin-top:8px;"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40" style="display:block;border:0;width:120px;height:40px;"></a>. Use exactly cid:app-store-badge (the tool attaches the badge picture, like the logo) and exactly that App Store link. Never invent a badge link, never redraw the badge, never use another app link.
-- This block is the ONLY link allowed besides the main button and the footer. It is quiet on purpose: it never competes with the main button, so do not make it a coloured button.
-- If the email is itself about the app (its main button already goes to the App Store), do not repeat the badge: make that button link to https://apps.apple.com/us/app/id6767141830 and keep the one-line invitation above the footer instead.
+- Every email must invite the reader to download the NikFoods app (iPhone and Android), whatever the email is about. Put it in its own quiet block between the sign-off and the footer divider, centred, with the same breathing room as the other blocks.
+- The block is: one short line in 15px #54442F, then the two store badges side by side as links. Write the line to fit the message and keep it under 8 words, for example "Order faster in our app", "Your menu, one tap away", or "Get the NikFoods app". Never "Download now!!" and never more than one line.
+- The badges, exactly as written, next to each other in one centred block with margin-top:8px: <a href="https://apps.apple.com/us/app/id6767141830" style="display:inline-block;margin:0 4px;"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40" style="display:inline-block;border:0;width:120px;height:40px;"></a> <a href="https://play.google.com/store/apps/details?id=com.nikfoods.mobile" style="display:inline-block;margin:0 4px;"><img src="cid:google-play-badge" alt="Get it on Google Play" width="135" height="40" style="display:inline-block;border:0;width:135px;height:40px;"></a> . Use exactly cid:app-store-badge and cid:google-play-badge (the tool attaches both pictures). Do not invent badge pictures or links.
+- This block holds the ONLY links allowed besides the main button and the footer. It is quiet on purpose: it never competes with the main button, so do not make it a coloured button.
+- If the email is itself about the app, do not repeat the badges: make the main button link to https://www.nikfoods.com/app (it sends each phone to its own store) and keep the one-line invitation above the footer instead.
 
 TONE
 - Warm, confident, short. Write like a host, not an advertiser. Plain words, no jargon, no exclamation marks, no ALL CAPS sentences (only the small label), no emoji, no discounts or coupons (NikFoods does not do discounts), no urgency tricks.
-- Website: https://www.nikfoods.com . iPhone app (App Store): https://apps.apple.com/us/app/id6767141830 . Support: support@nikfoods.com .
+- Website: https://www.nikfoods.com . iPhone app (App Store): https://apps.apple.com/us/app/id6767141830 . Android app (Google Play): https://play.google.com/store/apps/details?id=com.nikfoods.mobile . One link for both phones: https://www.nikfoods.com/app . Support: support@nikfoods.com .
 
 HOW THE EMAIL IS SENT (technical rules, follow exactly)
 - The HTML is sent exactly as written, to each customer separately. Gmail, Apple Mail (iPhone) and Outlook must all show it correctly. Most customers read it on an iPhone.

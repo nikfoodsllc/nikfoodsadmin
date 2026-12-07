@@ -201,22 +201,37 @@ export function htmlProblem(html: string): string | null {
 export const PREVIEW_LOGO_URL = 'https://www.nikfoods.com/images/logo.png';
 /** The App Store badge the emails attach as cid:app-store-badge; the preview loads the same picture from the site. */
 export const PREVIEW_BADGE_URL = 'https://www.nikfoods.com/images/app-store-badge.png';
+/** The Google Play badge the emails attach as cid:google-play-badge; the preview loads the same picture from the site. */
+export const PREVIEW_PLAY_BADGE_URL = 'https://www.nikfoods.com/images/google-play-badge.png';
 
-const BADGE_BLOCK = '<div style="padding:10px 12px 6px;text-align:center;"><a href="https://apps.apple.com/us/app/id6767141830" style="display:inline-block;"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40" style="display:inline-block;border:0;width:120px;height:40px;"></a></div>';
+const APPLE_BADGE = '<a href="https://apps.apple.com/us/app/id6767141830" style="display:inline-block;margin:0 4px;"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40" style="display:inline-block;border:0;width:120px;height:40px;"></a>';
+const PLAY_BADGE = '<a href="https://play.google.com/store/apps/details?id=com.nikfoods.mobile" style="display:inline-block;margin:0 4px;"><img src="cid:google-play-badge" alt="Get it on Google Play" width="135" height="40" style="display:inline-block;border:0;width:135px;height:40px;"></a>';
+const badgeBlock = (inner: string) => `<div style="padding:10px 12px 6px;text-align:center;">${inner}</div>`;
+
+/** Like the real send (livesite lib/emailAppBadge.ts withAppBadge): a store badge the design lacks is added at the end. */
+export function withStoreBadges(html: string): string {
+  const hasApple = /cid:app-store-badge|apps\.apple\.com/.test(html);
+  const hasPlay = /cid:google-play-badge|play\.google\.com/.test(html);
+  const missing = (hasApple ? '' : APPLE_BADGE) + (hasPlay ? '' : PLAY_BADGE);
+  if (!missing) return html;
+  const block = badgeBlock(missing);
+  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${block}</body>`) : html + block;
+}
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The page shown in the preview frame: placeholders filled (escaped, like the real send), logo and App Store badge from the site, wrapped when it is a snippet. */
+/** The page shown in the preview frame: placeholders filled (escaped, like the real send), logo and store badges from the site, wrapped when it is a snippet. */
 export function previewHtml(html: string, v: { firstName: string; orderNumber: string; date: string }): string {
-  // every email carries the App Store badge: one that has none gets it added at the end, like the real send
-  const withBadge = /cid:app-store-badge|apps\.apple\.com/.test(html) ? html : /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${BADGE_BLOCK}</body>`) : html + BADGE_BLOCK;
+  // every email carries both store badges: a missing one is added at the end, like the real send
+  const withBadge = withStoreBadges(html);
   const filled = withBadge
     .replace(/\{firstName\}/g, esc(v.firstName))
     .replace(/\{orderNumber\}/g, esc(v.orderNumber))
     .replace(/\{date\}/g, v.date)
     .replace(/\{unsubscribeUrl\}/g, '#')
     .replace(/cid:nikfoods-logo/g, PREVIEW_LOGO_URL)
-    .replace(/cid:app-store-badge/g, PREVIEW_BADGE_URL);
+    .replace(/cid:app-store-badge/g, PREVIEW_BADGE_URL)
+    .replace(/cid:google-play-badge/g, PREVIEW_PLAY_BADGE_URL);
   return /<html[\s>]/i.test(filled) ? filled : `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body style="margin:0;padding:0;">${filled}</body></html>`;
 }
 
