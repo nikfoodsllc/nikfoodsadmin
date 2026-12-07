@@ -31,6 +31,7 @@ import {
   EMAIL_LIMIT,
   htmlProblem,
   PREVIEW_BADGE_URL,
+  PREVIEW_PLAY_BADGE_URL,
   previewHtml,
   type EmailFormat,
   SUBJECT_LIMIT,
@@ -600,7 +601,10 @@ export default function NewMessage({ token, adminEmail, onSent, initialDraft = n
                   <Typography sx={{ fontWeight: 800, fontSize: 16, mt: 0.5 }}>{fillPlaceholders(subject, preview) || 'Subject'}</Typography>
                   <Typography sx={{ whiteSpace: 'pre-wrap', fontSize: 14, color: '#54442F', mt: 0.5, wordBreak: 'break-word' }}>{fillPlaceholders(emailBody, preview) || 'Your message'}</Typography>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={PREVIEW_BADGE_URL} alt="Download on the App Store" width={120} height={40} style={{ display: 'block', marginTop: 12 }} />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                    <img src={PREVIEW_BADGE_URL} alt="Download on the App Store" width={120} height={40} style={{ display: 'block' }} />
+                    <img src={PREVIEW_PLAY_BADGE_URL} alt="Get it on Google Play" width={135} height={40} style={{ display: 'block' }} />
+                  </div>
                 </Paper>
               </>
             ) : (

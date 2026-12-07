@@ -349,7 +349,8 @@ ${sections.length ? `  <tr><td class="px" bgcolor="${C.card}" style="padding:${d
   </td></tr>` : ''}
 ${promoBlocks(usablePromos(data))}
   <tr><td class="px" align="center" bgcolor="${C.card}" style="padding:6px 32px 8px;background:${C.card};">
-    <a href="${SITE_URL}" style="display:inline-block;vertical-align:middle;margin:4px 6px;padding:11px 28px;background:${C.brand};border-radius:999px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:800;color:#1A1106;">Order now</a><a href="${APP_STORE_LISTING}" style="display:inline-block;vertical-align:middle;margin:4px 6px;"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40" style="display:block;border:0;width:120px;height:40px;"></a><a href="${PLAY_STORE_LISTING}" style="display:inline-block;vertical-align:middle;margin:4px 6px;"><img src="cid:google-play-badge" alt="Get it on Google Play" width="135" height="40" style="display:block;border:0;width:135px;height:40px;"></a>
+    <div><a href="${SITE_URL}" style="display:inline-block;margin:4px 6px;padding:11px 28px;background:${C.brand};border-radius:999px;font-family:${FONT};font-size:16px;line-height:20px;font-weight:800;color:#1A1106;">Order now</a></div>
+    <div style="margin-top:6px;"><a href="${APP_STORE_LISTING}" style="display:inline-block;vertical-align:middle;margin:4px 6px;"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40" style="display:block;border:0;width:120px;height:40px;"></a><a href="${PLAY_STORE_LISTING}" style="display:inline-block;vertical-align:middle;margin:4px 6px;"><img src="cid:google-play-badge" alt="Get it on Google Play" width="135" height="40" style="display:block;border:0;width:135px;height:40px;"></a></div>
   </td></tr>
 ${footer('You are getting this because you signed up for NikFoods updates.', false)}`
   );
