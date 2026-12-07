@@ -30,7 +30,7 @@ import { IconArrowDown, IconArrowUp, IconPhotoPlus, IconPencil, IconPlus, IconTr
 import { useAuth } from '@/contexts/AuthContext';
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import BannerCropDialog from './BannerCropDialog';
-import { APP_STORE_URL, DEFAULT_HIDE_DAYS, moveId, SUBTITLE_MAX, TITLE_MAX, type BannerLinkType, type BannerPlacement, type BannerStatus } from '@/lib/banners';
+import { APP_LINK_URL, DEFAULT_HIDE_DAYS, moveId, SUBTITLE_MAX, TITLE_MAX, type BannerLinkType, type BannerPlacement, type BannerStatus } from '@/lib/banners';
 
 interface Banner {
   _id: string;
@@ -145,7 +145,7 @@ export default function BannersPage() {
 
   const open = (b?: Banner) => {
     setFormError('');
-    setForm(b ? { _id: b._id, title: b.title, subtitle: b.subtitle, imageUrl: b.imageUrl, linkType: b.linkType, categoryId: b.categoryId, url: b.url, active: b.active, startsAt: toInput(b.startsAt), endsAt: toInput(b.endsAt), durationSeconds: b.durationSeconds ?? 5, hideDays: b.hideDays ?? DEFAULT_HIDE_DAYS } : popup ? { ...EMPTY, linkType: 'url' as BannerLinkType, url: APP_STORE_URL } : { ...EMPTY });
+    setForm(b ? { _id: b._id, title: b.title, subtitle: b.subtitle, imageUrl: b.imageUrl, linkType: b.linkType, categoryId: b.categoryId, url: b.url, active: b.active, startsAt: toInput(b.startsAt), endsAt: toInput(b.endsAt), durationSeconds: b.durationSeconds ?? 5, hideDays: b.hideDays ?? DEFAULT_HIDE_DAYS } : popup ? { ...EMPTY, linkType: 'url' as BannerLinkType, url: APP_LINK_URL } : { ...EMPTY });
   };
 
   const pick = (file: File | undefined) => {

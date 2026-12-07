@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { EMAIL_DESIGN_GUIDE } from './emailDesignGuide';
 import { EMAIL_TEMPLATES } from './emailTemplates';
-import { splitEmails, htmlProblem, previewHtml, placeholdersFor, whenText, addDays, audienceTitle, countLine, fillPlaceholders, filterReady, pacificLocalToIso, pacificText, previewValues, reachOf, textTimeOk, withPlaceholder, type AudienceCustomer } from './communication';
+import { splitEmails, htmlProblem, previewHtml, withStoreBadges, placeholdersFor, whenText, addDays, audienceTitle, countLine, fillPlaceholders, filterReady, pacificLocalToIso, pacificText, previewValues, reachOf, textTimeOk, withPlaceholder, type AudienceCustomer } from './communication';
 
 const c = (key: string, o: Partial<AudienceCustomer> = {}): AudienceCustomer => ({ key, name: key, email: `${key}@x.com`, phone: null, orders: ['ORD-1'], textOk: false, textReason: null, ...o });
 
@@ -150,7 +150,7 @@ describe('unsubscribed customers', () => {
 describe('App Store invitation in every email', () => {
   const badge = '<a href="https://apps.apple.com/us/app/id6767141830"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40"></a>';
   it('the AI instructions require it, with the exact badge, link and one-line rule', () => {
-    for (const w of ['ALWAYS INVITE PEOPLE TO GET THE APP', 'every email, no exception', 'cid:app-store-badge', 'https://apps.apple.com/us/app/id6767141830', 'under 8 words', 'ONLY link allowed besides the main button']) expect(EMAIL_DESIGN_GUIDE).toContain(w);
+    for (const w of ['ALWAYS INVITE PEOPLE TO GET THE APP', 'every email, no exception', 'cid:app-store-badge', 'https://apps.apple.com/us/app/id6767141830', 'cid:google-play-badge', 'https://play.google.com/store/apps/details?id=com.nikfoods.mobile', 'under 8 words', 'ONLY links allowed besides the main button']) expect(EMAIL_DESIGN_GUIDE).toContain(w);
   });
   it('never mentions the old app link that differs from the one the site uses', () => {
     expect(EMAIL_DESIGN_GUIDE).not.toContain('apps.apple.com/app/id');
@@ -160,6 +160,19 @@ describe('App Store invitation in every email', () => {
     const shown = previewHtml(badge, { firstName: 'A', orderNumber: '', date: '' });
     expect(shown).toContain('https://www.nikfoods.com/images/app-store-badge.png');
     expect(shown).not.toContain('cid:app-store-badge');
+  });
+  it('a design with only the App Store badge gets the Google Play badge too, a design with neither gets both, and both are left alone', () => {
+    const apple = withStoreBadges(`<body>${badge}</body>`);
+    expect(apple).toContain('cid:google-play-badge');
+    expect(apple.match(/cid:app-store-badge/g)?.length).toBe(1);
+    const none = withStoreBadges('<body><p>Hi</p></body>');
+    expect(none).toContain('cid:app-store-badge');
+    expect(none).toContain('cid:google-play-badge');
+    const both = '<body>cid:app-store-badge cid:google-play-badge</body>';
+    expect(withStoreBadges(both)).toBe(both);
+    const shown = previewHtml('<p>Hi</p>', { firstName: 'A', orderNumber: '', date: '' });
+    expect(shown).toContain('https://www.nikfoods.com/images/google-play-badge.png');
+    expect(shown).not.toContain('cid:google-play-badge');
   });
 });
 

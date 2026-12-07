@@ -32,8 +32,11 @@ export const button = (label: string, href: string) =>
 const strip = `<tr><td align="center" bgcolor="${C.strip}" style="padding:16px 32px;background:${C.strip};"><img src="cid:nikfoods-logo" alt="NikFoods" width="150" style="display:block;border:0;width:150px;height:auto;max-width:100%;margin:0 auto;font-family:Arial,sans-serif;font-size:26px;font-weight:800;color:${C.cream};"></td></tr>`;
 
 export const APP_STORE_LISTING = 'https://apps.apple.com/us/app/id6767141830';
-/** The "Download on the App Store" badge (the tool attaches the picture as cid:app-store-badge). */
-export const badgeRow = `<tr><td class="px" align="center" bgcolor="${C.card}" style="padding:10px 32px 4px;background:${C.card};"><a href="${APP_STORE_LISTING}" style="display:inline-block;"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40" style="display:inline-block;border:0;width:120px;height:40px;"></a></td></tr>`;
+export const PLAY_STORE_LISTING = 'https://play.google.com/store/apps/details?id=com.nikfoods.mobile';
+/** One link for both phones: the site sends an iPhone to the App Store and an Android phone to Google Play. */
+export const APP_LINK = 'https://www.nikfoods.com/app';
+/** The App Store and Google Play badges side by side (the tool attaches the pictures as cid:app-store-badge and cid:google-play-badge). */
+export const badgeRow = `<tr><td class="px" align="center" bgcolor="${C.card}" style="padding:10px 32px 4px;background:${C.card};"><a href="${APP_STORE_LISTING}" style="display:inline-block;margin:0 4px;"><img src="cid:app-store-badge" alt="Download on the App Store" width="120" height="40" style="display:inline-block;border:0;width:120px;height:40px;"></a><a href="${PLAY_STORE_LISTING}" style="display:inline-block;margin:0 4px;"><img src="cid:google-play-badge" alt="Get it on Google Play" width="135" height="40" style="display:inline-block;border:0;width:135px;height:40px;"></a></td></tr>`;
 
 export const footer = (note: string, badge = true) =>
   `${badge ? badgeRow : ''}<tr><td class="px" bgcolor="${C.card}" style="padding:4px 32px 16px;background:${C.card};"><div style="border-top:1px solid ${C.line};padding-top:10px;font-family:${FONT};font-size:13px;line-height:19px;color:${C.muted};text-align:center;">${note}<br>Questions? Write to <a href="mailto:${SUPPORT}" style="color:${C.brandText};font-weight:700;">${SUPPORT}</a>.<br><a href="{unsubscribeUrl}" style="color:${C.muted};text-decoration:underline;">Unsubscribe</a></div></td></tr>`;
@@ -95,8 +98,8 @@ const app: EmailTemplate = {
   subject: 'The NikFoods app is here',
   html: shell(
     'The NikFoods app is here',
-    'Order, get menu alerts and follow your order from your iPhone.',
-    `${hero('NEW · NIKFOODS APP', 'Dinner, a few taps away', 'Hi {firstName}, the NikFoods app is now on the App Store.')}
+    'Order, get menu alerts and follow your order from your phone.',
+    `${hero('NEW · NIKFOODS APP', 'Dinner, a few taps away', 'Hi {firstName}, the NikFoods app is now on the App Store and Google Play.')}
   <tr><td class="px" bgcolor="${C.card}" style="padding:30px 32px 6px;background:${C.card};">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${feature('1', 'Order in a few taps', 'Pick your day, pay with Apple Pay, done.')}
@@ -105,8 +108,8 @@ const app: EmailTemplate = {
     </table>
   </td></tr>
   <tr><td class="px" align="center" bgcolor="${C.card}" style="padding:14px 32px 12px;background:${C.card};">
-    ${button('Download on the App Store', APP_STORE_URL)}
-    <div style="font-family:${FONT};font-size:13px;line-height:19px;color:${C.muted};margin-top:12px;">Free for iPhone. Sign in with the same email you use on nikfoods.com.</div>
+    ${button('Get the app', APP_LINK)}
+    <div style="font-family:${FONT};font-size:13px;line-height:19px;color:${C.muted};margin-top:12px;">Free for iPhone and Android. Sign in with the same email you use on nikfoods.com.</div>
   </td></tr>
 ${footer('You are getting this because you signed up for NikFoods updates.', false)}`
   ),
