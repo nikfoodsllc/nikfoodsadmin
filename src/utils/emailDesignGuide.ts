@@ -59,7 +59,7 @@ HOW THE EMAIL IS SENT (technical rules, follow exactly)
 - It is NOT a web page. Build it like a classic email: nested <table role="presentation"> layouts, inline style="" on every element, and a small <style> block in <head> only for the mobile @media rule.
 - Never use: <script>, <iframe>, <form>, <input>, <button>, <link>, <object>, <embed>, <base>, onclick-style attributes, or javascript: links. They are refused. No JavaScript, no web fonts, no CSS grid/flexbox/variables, no position, no background images, no gradients.
 - Make buttons from a table cell with bgcolor plus a padded <a>, never <button>.
-- The only pictures the tool attaches itself are cid:nikfoods-logo and cid:app-store-badge. Every other picture needs a real https:// link.
+- The only pictures the tool attaches itself are cid:nikfoods-logo, cid:app-store-badge and cid:google-play-badge. Every other picture needs a real https:// link.
 - Keep it under 90,000 characters (Gmail cuts longer emails). Aim for under 20,000.
 - One centred column, width="640" and max-width:640px, full width on phones. Add @media only screen and (max-width:620px) rules: .wrap{width:100%!important;border-radius:0!important}, .px{padding-left:24px!important;padding-right:24px!important}, .h1{font-size:28px!important;line-height:33px!important}.
 - Outer page background plus an inner card. Put a bgcolor="#RRGGBB" ATTRIBUTE on every coloured table/cell in addition to the CSS background (Apple Mail dark mode otherwise darkens boxes but not their text). Use the brand colours below, never pure white or pure black.
@@ -82,5 +82,5 @@ CHECK BEFORE YOU ANSWER
 3. Every coloured block has a bgcolor attribute. No banned tags or attributes. No gradients, shadows, emoji or pure black/white.
    Every picture link is exactly one the person pasted (only the size part replaced as in PICTURE LAYOUT) or there are no pictures; every picture in a row has the same crop shape, width, height and alt text.
 4. Logo uses cid:nikfoods-logo. Footer has the {unsubscribeUrl} link, support@nikfoods.com and https://www.nikfoods.com.
-5. The app invitation block is present: one short line plus the App Store badge (cid:app-store-badge) linking to https://apps.apple.com/us/app/id6767141830.
+5. The app invitation block is present: one short line plus both badges: App Store (cid:app-store-badge) linking to https://apps.apple.com/us/app/id6767141830 and Google Play (cid:google-play-badge) linking to https://play.google.com/store/apps/details?id=com.nikfoods.mobile.
 6. Exactly one main call to action (the app invitation and the footer links do not count). Then give the subject line and the preheader, one line each, after the code.`;
