@@ -229,6 +229,21 @@ export default function TableFilters({ searchValue, onSearchChange, filters, onF
         </Select>
       </FormControl>
 
+      {/* Bite Theory (admin only) */}
+      <FormControl size="small" sx={{ minWidth: 140 }}>
+        <InputLabel>Bite Theory</InputLabel>
+        <Select
+          value={filters.biteTheory}
+          label="Bite Theory"
+          onChange={(e) => onFilterChange('biteTheory', e.target.value as FoodItemFilters['biteTheory'])}
+          sx={selectSx}
+        >
+          <MenuItem value="all">All</MenuItem>
+          <MenuItem value="yes">Yes</MenuItem>
+          <MenuItem value="no">No</MenuItem>
+        </Select>
+      </FormControl>
+
       {/* Upsell before checkout */}
       <FormControl size="small" sx={{ minWidth: 120 }}>
         <InputLabel>Upsell</InputLabel>

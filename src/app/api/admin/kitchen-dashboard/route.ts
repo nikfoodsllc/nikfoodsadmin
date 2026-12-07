@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { jwtHandler } from '@/lib/jwt';
 import { fetchDashboardRows } from '@/lib/kitchenRows';
 import { db } from '@/lib/db';
-import { buildKitchenDays, buildKitchenWeek, enumerateDays, namesIn, validateRange, withPreparation } from '@/utils/kitchenDashboard';
+import { buildKitchenDays, buildKitchenWeek, enumerateDays, namesIn, validateRange, withBiteTheory, withPreparation } from '@/utils/kitchenDashboard';
 import { sortBlockAlphabetically } from '@/utils/kitchenOrder';
 import { normalizePreparationType, type PreparationType } from '@/utils/preparationType';
 
@@ -64,9 +64,12 @@ export async function GET(request: NextRequest) {
     // how each item is prepared (cooked or ready to eat), by name: only when every food item with that name agrees
     const names = namesIn([...builtDays, builtWeek]);
     const typesByName = new Map<string, Set<string>>();
+    // Bite Theory items, by name: listed together on the page
+    const btNames = new Set<string>();
     if (names.length > 0) {
-      const found = await db.read<{ name?: string; preparationType?: unknown }>('fooditems', { name: { $in: names } } as never, { projection: { name: 1, preparationType: 1 } } as never);
+      const found = await db.read<{ name?: string; preparationType?: unknown; biteTheory?: unknown }>('fooditems', { name: { $in: names } } as never, { projection: { name: 1, preparationType: 1, biteTheory: 1 } } as never);
       for (const item of found.success ? found.data ?? [] : []) {
+        if (item.biteTheory === true) btNames.add((item.name ?? '').trim());
         const key = (item.name ?? '').trim();
         const set = typesByName.get(key) ?? new Set<string>();
         set.add(normalizePreparationType(item.preparationType) ?? 'none');
@@ -91,9 +94,9 @@ export async function GET(request: NextRequest) {
       data: {
         startDate: range.startDate,
         endDate: range.endDate,
-        days: builtDays.map((d) => sortBlockAlphabetically(withPreparation(d, typeByName))),
+        days: builtDays.map((d) => sortBlockAlphabetically(withBiteTheory(withPreparation(d, typeByName), btNames))),
         // the whole range as one block, whatever the menu day or delivery day of each line
-        week: sortBlockAlphabetically(withPreparation(builtWeek, typeByName)),
+        week: sortBlockAlphabetically(withBiteTheory(withPreparation(builtWeek, typeByName), btNames)),
       },
       message: 'Kitchen dashboard generated successfully',
     });

@@ -160,6 +160,8 @@ export interface KitchenItem {
   name: string;
   /** How the item is prepared (cooked or ready to eat); null when it is not set yet. Added by the API from the food items. */
   prep?: 'cooked' | 'ready_to_eat' | null;
+  /** A Bite Theory (BT) item: the page lists these together. Added by the API from the food items. */
+  bt?: boolean;
   /** Everything to cook of this item: ordered on its own plus the parts of combos. */
   quantity: number;
   /** How much of `quantity` is a part of a combo. */
@@ -184,6 +186,8 @@ export interface KitchenCombo {
   name: string;
   /** How the combo is prepared; null when it is not set yet. Added by the API. */
   prep?: 'cooked' | 'ready_to_eat' | null;
+  /** A Bite Theory (BT) combo. Added by the API. */
+  bt?: boolean;
   quantity: number;
   spice: CountLine[];
   /** How many of these combos come in an eco container. */
@@ -433,6 +437,17 @@ export function buildKitchenDays(rows: KitchenRow[], days: string[]): KitchenDay
 export function withPreparation<T extends { items: KitchenItem[]; combos: KitchenCombo[] }>(block: T, typeByName: Map<string, 'cooked' | 'ready_to_eat' | null>): T {
   const prep = (name: string) => typeByName.get(name.trim()) ?? null;
   return { ...block, items: block.items.map((i) => ({ ...i, prep: prep(i.name) })), combos: block.combos.map((c) => ({ ...c, prep: prep(c.name) })) };
+}
+
+/** Marks the Bite Theory items and combos of a block, by name (a name counts when any food item with it is marked). */
+export function withBiteTheory<T extends { items: KitchenItem[]; combos: KitchenCombo[] }>(block: T, btNames: Set<string>): T {
+  const bt = (name: string) => btNames.has(name.trim());
+  return { ...block, items: block.items.map((i) => ({ ...i, bt: bt(i.name) })), combos: block.combos.map((c) => ({ ...c, bt: bt(c.name) })) };
+}
+
+/** Splits a list into the other items and the Bite Theory ones, each keeping its order (A to Z on the dashboard). */
+export function splitBiteTheory<T extends { bt?: boolean }>(list: T[]): { other: T[]; bt: T[] } {
+  return { other: list.filter((x) => !x.bt), bt: list.filter((x) => x.bt === true) };
 }
 
 /** The names of every item and combo in these blocks (for the preparation lookup). */

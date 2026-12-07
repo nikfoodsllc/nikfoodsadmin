@@ -14,6 +14,7 @@ import { isAllergenKey } from '@/utils/allergens';
  *   splitSticker=yes|no|not_set
  *   heating=none|has|is:<instruction>
  *   chefsPick=yes|no   (no = not marked yes)
+ *   biteTheory=yes|no  (no = not marked yes)
  *   upsell=yes|no   (no = not marked yes)
  *   allowInstructions=yes|no   (no = not marked yes)
  *   stock=none|has|ok|low|out   (none = no order limit, has = any limit; ok / low / out follow the live count and are handled by the route)
@@ -51,6 +52,9 @@ export function foodItemListFilters(params: URLSearchParams): Record<string, unk
   const chefsPick = params.get('chefsPick');
   if (chefsPick === 'yes') filter.chefsPick = true;
   else if (chefsPick === 'no') filter.chefsPick = { $ne: true };
+  const biteTheory = params.get('biteTheory');
+  if (biteTheory === 'yes') filter.biteTheory = true;
+  else if (biteTheory === 'no') filter.biteTheory = { $ne: true };
   const upsell = params.get('upsell');
   if (upsell === 'yes') filter.upsell = true;
   else if (upsell === 'no') filter.upsell = { $ne: true };
