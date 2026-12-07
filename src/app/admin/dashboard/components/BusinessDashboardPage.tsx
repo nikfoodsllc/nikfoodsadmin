@@ -8,7 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLatestRequest } from '@/hooks/useLatestRequest';
 import { formatPSTDateISO } from '@/utils/timezone';
 import { addDays, weekStartOf } from '@/utils/kitchenDashboard';
-import { compareRangeFor, daysBetween, defaultGrouping, isCompareMode, MAX_DAILY_DAYS, previousRange, validateDashboardRange, type CompareMode, type DayRange, type Grouping } from '@/utils/businessDashboard';
+import { compareRangeFor, daysBetween, defaultGrouping, isCompareMode, MAX_DAILY_DAYS, previousRange, validateDashboardRange, type CompareMode, type ToDatePeriod, type DayRange, type Grouping } from '@/utils/businessDashboard';
 import FinancialTab from './FinancialTab';
 import ItemsTab from './ItemsTab';
 import VisitorsTab from './VisitorsTab';
@@ -37,6 +37,9 @@ const TABS: Array<{ id: TabId; label: string }> = [
 ];
 
 const STORE_KEY = 'admin_business_dashboard';
+
+/** Presets still running: their Prior period is the whole week, month or year before */
+const TO_DATE: Partial<Record<Preset, ToDatePeriod>> = { thisWeek: 'week', thisMonth: 'month', thisYear: 'year' };
 
 /** Weeks run Saturday to Friday (kitchen weeks); "Last 12 weeks" = the current week plus the 11 before it */
 function presetRange(preset: Exclude<Preset, 'custom'>, today: string): DayRange {
@@ -118,7 +121,7 @@ export default function BusinessDashboardPage() {
   const range: DayRange | null = preset === 'custom' ? customApplied : presetRange(preset, today);
   // Daily only for ranges up to about three months; a remembered Daily choice falls back for longer ones
   const dailyAllowed = range ? daysBetween(range) <= MAX_DAILY_DAYS : false;
-  const compareRange: DayRange | null = range ? compareRangeFor(compareMode, range, compareApplied) : null;
+  const compareRange: DayRange | null = range ? compareRangeFor(compareMode, range, compareApplied, TO_DATE[preset]) : null;
   const grouping: Grouping = groupChoice && (groupChoice !== 'day' || dailyAllowed) ? groupChoice : range ? defaultGrouping(range) : 'week';
 
   const [data, setData] = useState<DashboardData | null>(null);
@@ -172,7 +175,7 @@ export default function BusinessDashboardPage() {
     setCompareMode(mode);
     setCompareError(null);
     // start the date boxes on the prior period, so there is something sensible to edit
-    if (mode === 'custom' && !compareApplied && range) setCompareDraft(previousRange(range));
+    if (mode === 'custom' && !compareApplied && range) setCompareDraft(compareRangeFor('previous', range, null, TO_DATE[preset]) ?? previousRange(range));
   };
   const applyCompare = () => {
     const problem = validateDashboardRange(compareDraft);
@@ -225,8 +228,8 @@ export default function BusinessDashboardPage() {
       </Box>
       {preset === 'custom' && tab !== 'drivers' && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mt: 1 }}>
-          <TextField size="small" type="date" label="From" value={customDraft.from} onChange={(e) => setCustomDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: 165 }} />
-          <TextField size="small" type="date" label="To" value={customDraft.to} onChange={(e) => setCustomDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} sx={{ width: 165 }} />
+          <TextField size="small" type="date" label="From" value={customDraft.from} onChange={(e) => setCustomDraft((d) => ({ ...d, from: e.target.value }))} InputLabelProps={{ shrink: true }} sx={{ width: 165 }} />
+          <TextField size="small" type="date" label="To" value={customDraft.to} onChange={(e) => setCustomDraft((d) => ({ ...d, to: e.target.value }))} InputLabelProps={{ shrink: true }} sx={{ width: 165 }} />
           <Button variant="contained" onClick={applyCustom} sx={{ height: 40 }}>Show</Button>
           {customError && <Typography variant="body2" color="error" sx={{ width: '100%' }}>{customError}</Typography>}
         </Box>

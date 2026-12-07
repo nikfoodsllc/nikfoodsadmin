@@ -594,9 +594,26 @@ export function isCompareMode(value: unknown): value is CompareMode {
   return value === 'previous' || value === 'lastYear' || value === 'custom';
 }
 
-/** The period to compare with, or null when custom dates are not picked yet */
-export function compareRangeFor(mode: CompareMode, range: DayRange, custom: DayRange | null | undefined): DayRange | null {
-  if (mode === 'previous') return previousRange(range);
+/** A period that is still running: this week, this month or this year so far */
+export type ToDatePeriod = 'week' | 'month' | 'year';
+
+/**
+ * The whole period before a to-date one: this week so far -> all of last week (Saturday to Friday), this month so far -> all of
+ * last month, this year so far -> all of last year. A period not yet over is compared with the full one before it.
+ */
+export function fullPriorPeriod(period: ToDatePeriod, range: DayRange): DayRange {
+  if (period === 'week') return { from: addDays(weekStartOf(range.from), -7), to: addDays(weekStartOf(range.from), -1) };
+  if (period === 'month') {
+    const end = addDays(monthStart(range.from), -1);
+    return { from: monthStart(end), to: end };
+  }
+  const year = Number(range.from.slice(0, 4)) - 1;
+  return { from: `${year}-01-01`, to: `${year}-12-31` };
+}
+
+/** The period to compare with, or null when custom dates are not picked yet. A to-date period's prior period is the whole one before it. */
+export function compareRangeFor(mode: CompareMode, range: DayRange, custom: DayRange | null | undefined, toDate?: ToDatePeriod | null): DayRange | null {
+  if (mode === 'previous') return toDate ? fullPriorPeriod(toDate, range) : previousRange(range);
   if (mode === 'lastYear') return lastYearRange(range);
   return custom && !validateDashboardRange(custom) ? custom : null;
 }

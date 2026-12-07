@@ -89,8 +89,8 @@ export default function CompareSection({ data, controls }: { data: DashboardData
       </Box>
       {controls.mode === 'custom' && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', mb: 2 }}>
-          <TextField size="small" type="date" label="From" value={controls.draft.from} onChange={(e) => controls.setDraft({ ...controls.draft, from: e.target.value })} InputLabelProps={{ shrink: true }} inputProps={{ max: controls.today }} sx={{ width: 165 }} />
-          <TextField size="small" type="date" label="To" value={controls.draft.to} onChange={(e) => controls.setDraft({ ...controls.draft, to: e.target.value })} InputLabelProps={{ shrink: true }} inputProps={{ max: controls.today }} sx={{ width: 165 }} />
+          <TextField size="small" type="date" label="From" value={controls.draft.from} onChange={(e) => controls.setDraft({ ...controls.draft, from: e.target.value })} InputLabelProps={{ shrink: true }} sx={{ width: 165 }} />
+          <TextField size="small" type="date" label="To" value={controls.draft.to} onChange={(e) => controls.setDraft({ ...controls.draft, to: e.target.value })} InputLabelProps={{ shrink: true }} sx={{ width: 165 }} />
           <Button variant="contained" onClick={controls.apply} sx={{ height: 40 }}>Compare</Button>
           {controls.error && <Typography variant="body2" color="error" sx={{ width: '100%' }}>{controls.error}</Typography>}
         </Box>
