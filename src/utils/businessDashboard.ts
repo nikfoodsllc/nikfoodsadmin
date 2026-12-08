@@ -436,7 +436,7 @@ export function taxByMonth(orders: SaleOrder[], range: DayRange): Array<{ month:
 // Driver pay
 // ---------------------------------------------------------------------------------------------
 
-/** Pay rule: planned route time rounded UP to the next 15 minutes, + 30 minutes (same result either order), at an hourly rate, plus a fixed amount per delivery */
+/** Pay rule: planned route time + 30 minutes, rounded to the NEAREST 15 minutes (0-7 minutes past a quarter round down, 8-14 round up), at an hourly rate, plus a fixed amount per delivery */
 export const DRIVER_PAY = { hourlyRate: 19, bufferMinutes: 30, roundToMinutes: 15, perDelivery: 3 } as const;
 
 /**
@@ -499,9 +499,12 @@ export function removeRateChange(history: DriverRates[], from: string, today: st
   return list.filter((r) => r.from !== from);
 }
 
+/** Paid time: route time + 30 minutes, to the nearest 15 minutes. Whole minutes first, then 0-7 past a quarter round down, 8-14 round up (4:37 -> 4:30, 4:38 -> 4:45). */
 export function paidMinutes(plannedMinutes: number): number {
-  const minutes = Math.max(0, num(plannedMinutes)) + DRIVER_PAY.bufferMinutes;
-  return Math.ceil(minutes / DRIVER_PAY.roundToMinutes) * DRIVER_PAY.roundToMinutes;
+  const minutes = Math.round(Math.max(0, num(plannedMinutes))) + DRIVER_PAY.bufferMinutes;
+  const step = DRIVER_PAY.roundToMinutes;
+  const past = minutes % step;
+  return past <= 7 ? minutes - past : minutes - past + step;
 }
 
 export function routePay(
