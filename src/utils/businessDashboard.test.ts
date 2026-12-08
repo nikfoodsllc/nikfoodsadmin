@@ -182,11 +182,20 @@ describe('items', () => {
 });
 
 describe('driver pay', () => {
-  it('adds 30 minutes and rounds up to 15 minutes', () => {
+  it('adds 30 minutes and rounds to the nearest 15 minutes (0-7 down, 8-14 up)', () => {
     expect(paidMinutes(300)).toBe(330); // 5h -> 5h 30m (the user's example)
     expect(paidMinutes(325)).toBe(360); // 5h 25m + 30m = 5h 55m -> 6h
-    expect(paidMinutes(301)).toBe(345);
+    expect(paidMinutes(301)).toBe(330); // 5h 31m -> 5h 30m
     expect(paidMinutes(0)).toBe(30);
+    // Kunal's table (time with the 30 minutes added -> paid time)
+    const table: Array<[number, number]> = [
+      [4 * 60 + 30, 4 * 60 + 30], [4 * 60 + 33, 4 * 60 + 30], [4 * 60 + 37, 4 * 60 + 30], [4 * 60 + 38, 4 * 60 + 45], [4 * 60 + 39, 4 * 60 + 45],
+      [4 * 60 + 44, 4 * 60 + 45], [4 * 60 + 45, 4 * 60 + 45], [4 * 60 + 52, 4 * 60 + 45], [4 * 60 + 53, 5 * 60],
+    ];
+    for (const [time, paid] of table) expect(paidMinutes(time - 30)).toBe(paid);
+    // OptimoRoute can give part minutes: whole minutes first (7.4 -> 7 down, 7.6 -> 8 up)
+    expect(paidMinutes(4 * 60 + 7.4 - 30)).toBe(240);
+    expect(paidMinutes(4 * 60 + 7.6 - 30)).toBe(255);
   });
 
   it("pays the user's example: 5 hours and 25 deliveries", () => {
