@@ -13,10 +13,11 @@ import FinancialTab from './FinancialTab';
 import ItemsTab from './ItemsTab';
 import VisitorsTab from './VisitorsTab';
 import DriversTab from './DriversTab';
+import UpsellTab from './UpsellTab';
 import { rangeText, type DashboardData } from './ui';
 
 type Preset = 'thisWeek' | 'lastWeek' | 'last4' | 'last12' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'custom';
-type TabId = 'financial' | 'items' | 'visitors' | 'drivers';
+type TabId = 'financial' | 'items' | 'upsell' | 'visitors' | 'drivers';
 
 const PRESETS: Array<{ id: Preset; label: string }> = [
   { id: 'thisWeek', label: 'This week' },
@@ -32,6 +33,7 @@ const PRESETS: Array<{ id: Preset; label: string }> = [
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'financial', label: 'Financial' },
   { id: 'items', label: 'Items' },
+  { id: 'upsell', label: 'Upsell' },
   { id: 'visitors', label: 'Visitors' },
   { id: 'drivers', label: 'Drivers' },
 ];
@@ -239,7 +241,7 @@ export default function BusinessDashboardPage() {
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons={false} sx={{ minHeight: 44, '& .MuiTab-root': { minHeight: 44, textTransform: 'none', fontWeight: 600, px: 1.5, minWidth: 0 } }}>
           {TABS.map((t) => <Tab key={t.id} value={t.id} label={t.label} />)}
         </Tabs>
-        {tab !== 'drivers' && range && (
+        {tab !== 'drivers' && tab !== 'upsell' && range && (
           <ToggleButtonGroup size="small" exclusive value={grouping} onChange={(_, v) => v && setGroupChoice(v)} sx={{ mb: 0.75 }}>
             <ToggleButton value="day" disabled={!dailyAllowed} title={dailyAllowed ? undefined : 'Daily is for periods up to 3 months'} sx={{ textTransform: 'none', py: 0.25 }}>Daily</ToggleButton>
             <ToggleButton value="week" sx={{ textTransform: 'none', py: 0.25 }}>Weekly</ToggleButton>
@@ -268,6 +270,8 @@ export default function BusinessDashboardPage() {
             {tab === 'financial' ? <FinancialTab data={data} compare={{ mode: compareMode, setMode: chooseCompare, draft: compareDraft, setDraft: setCompareDraft, apply: applyCompare, error: compareError, today }} /> : <ItemsTab data={data} token={token} />}
           </Box>
         )
+      ) : tab === 'upsell' ? (
+        <UpsellTab token={token} range={range} />
       ) : tab === 'visitors' ? (
         <VisitorsTab token={token} range={range} grouping={grouping} />
       ) : null}
