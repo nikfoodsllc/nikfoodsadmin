@@ -9,7 +9,8 @@ import type { UpsellReport } from '@/utils/upsellReport';
 
 type Answer = UpsellReport & { range: { from: string; to: string } };
 
-const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+/** 12.3%, or two decimals under 1% so a small share never shows as 0.0% */
+const pct = (v: number) => `${(v * 100).toFixed(v > 0 && v < 0.01 ? 2 : 1)}%`;
 
 /** Items customers added on the checkout "Room for one more?" screen, for the chosen dates, against all paid orders. */
 export default function UpsellTab({ token, range }: { token: string; range: { from: string; to: string } }) {
