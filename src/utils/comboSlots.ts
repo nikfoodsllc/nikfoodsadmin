@@ -169,10 +169,17 @@ export interface PlanDay {
 /**
  * What importing these days does to the daily combos. For each day: the dishes with a slot, in the order typed; the day's Veg Combo
  * gets the first veg curry and the first vegetable (more of each become extra choices), the Non-Veg Combo the first non-veg dish.
- * A slot with no dish that day is left as it is; staples are never touched. `openDates` (switched-on days, today on) are used to warn
- * when an earlier day with the same weekday is still open, because a combo is one item per weekday, not per date.
+ * A slot with no dish that day is left as it is; staples are never touched. `openDates` (days customers can still order, today on)
+ * are used to warn when an earlier day with the same weekday is still open, because a combo is one item per weekday, not per date.
+ * Pass a function to give each combo its own list (the server lists only open days on which that combo is on a visible menu).
  */
-export function planComboChanges(days: PlanDay[], dishes: Map<string, SlotDish>, combos: SlotCombo[], openDates: string[], today: string): ComboChange[] {
+export function planComboChanges(
+  days: PlanDay[],
+  dishes: Map<string, SlotDish>,
+  combos: SlotCombo[],
+  openDates: string[] | ((comboId: string) => string[]),
+  today: string,
+): ComboChange[] {
   const changes: ComboChange[] = [];
   const claimed = new Set<string>();
   // later days win when two imported days share a weekday (the combo can only hold one menu); handled by going from the last day back
@@ -185,9 +192,10 @@ export function planComboChanges(days: PlanDay[], dishes: Map<string, SlotDish>,
       if (!dish || dish.itemType === 'combo' || !isComboSlot(dish.comboSlot) || dish.comboSlot === 'none') continue;
       if (!bySlot[dish.comboSlot].some((d) => d._id === dish._id)) bySlot[dish.comboSlot].push(dish);
     }
-    const openEarlier = openDates.filter((d) => d >= today && d < day.date && new Date(`${d}T12:00:00Z`).getUTCDay() === weekday).sort()[0];
     for (const combo of combos) {
       if (combo.available === false || dailyComboWeekday(combo.name) !== weekday) continue;
+      const open = typeof openDates === 'function' ? openDates(combo._id) : openDates;
+      const openEarlier = open.filter((d) => d >= today && d < day.date && new Date(`${d}T12:00:00Z`).getUTCDay() === weekday).sort()[0];
       (combo.sections ?? []).forEach((section, sectionIndex) => {
         const slot = sectionSlot(String(section.title ?? ''), combo.veg === true);
         if (!slot || bySlot[slot].length === 0) return;
@@ -202,4 +210,40 @@ export function planComboChanges(days: PlanDay[], dishes: Map<string, SlotDish>,
     }
   }
   return changes.sort((a, b) => a.date.localeCompare(b.date) || a.comboName.localeCompare(b.comboName) || a.sectionIndex - b.sectionIndex);
+}
+
+export interface ComboPlacement {
+  /** date + combo id */
+  key: string;
+  date: string;
+  comboId: string;
+  comboName: string;
+}
+
+/**
+ * The daily combos that belong on each imported day's menu: a day's Veg Combo when one of its dishes fills the veg curry or the
+ * vegetable slot, its Non-Veg Combo when one fills the non-veg slot. Whether the combo's dishes change or not does not matter
+ * (the combo may already hold that dish). Combos switched off (available false) are left out.
+ */
+export function planComboPlacements(days: PlanDay[], dishes: Map<string, SlotDish>, combos: SlotCombo[]): ComboPlacement[] {
+  const out: ComboPlacement[] = [];
+  for (const day of days) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day.date)) continue;
+    const weekday = new Date(`${day.date}T12:00:00Z`).getUTCDay();
+    const filled = new Set<FillSlot>();
+    for (const id of day.itemIds) {
+      const dish = dishes.get(id);
+      if (dish && dish.itemType !== 'combo' && isComboSlot(dish.comboSlot) && dish.comboSlot !== 'none') filled.add(dish.comboSlot);
+    }
+    if (filled.size === 0) continue;
+    for (const combo of combos) {
+      if (combo.available === false || dailyComboWeekday(combo.name) !== weekday) continue;
+      const fits = (combo.sections ?? []).some((s) => {
+        const slot = sectionSlot(String(s.title ?? ''), combo.veg === true);
+        return slot !== null && filled.has(slot);
+      });
+      if (fits && !out.some((p) => p.key === `${day.date}:${combo._id}`)) out.push({ key: `${day.date}:${combo._id}`, date: day.date, comboId: combo._id, comboName: combo.name });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.comboName.localeCompare(b.comboName));
 }

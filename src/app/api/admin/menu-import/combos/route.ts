@@ -5,7 +5,8 @@ import { verifyAdminRequest } from '@/lib/adminAuth';
 import { invalidateLivesiteHomeMenuCacheAndWait } from '@/lib/invalidateHomeMenuCache';
 import { pacificToday } from '@/utils/abandonedCheckouts';
 import { flattenComboItems, optionLabel, type ComboOption, type ComboSection } from '@/utils/comboPlacement';
-import { isComboSlot, planComboChanges, type PlanDay, type SlotCombo, type SlotDish } from '@/utils/comboSlots';
+import { dailyComboWeekday, isComboSlot, planComboChanges, planComboPlacements, type PlanDay, type SlotCombo, type SlotDish } from '@/utils/comboSlots';
+import { kindState } from '@/utils/orderCutoff';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,9 +28,41 @@ function readDays(raw: unknown): PlanDay[] | null {
 }
 
 /**
+ * For each daily combo: the days customers can still order it on (today on). A day counts only when Day-wise is switched on for
+ * it, its Food Menu cutoff (or the admin's custom cutoff) has not passed, and the combo is actually on that day's menu. These are
+ * the days whose customers would get the new dishes too, because a combo is one item per weekday, not per date.
+ */
+async function openDaysByCombo(combos: SlotCombo[], today: string): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const daily = combos.filter((c) => dailyComboWeekday(c.name) !== null);
+  if (daily.length === 0) return out;
+  const datesRes = await db.read<Doc>('availableDates', { date: { $gte: today }, dayWiseCategoryEnabled: true } as never);
+  if (!datesRes.success) throw new Error('Could not read the delivery days');
+  const now = new Date();
+  const open = ((datesRes.data ?? []) as Doc[])
+    .filter((d) => typeof d.date === 'string' && kindState(d.date as string, d as never, 'day-wise', now) === 'open')
+    .map((d) => d.date as string);
+  if (open.length === 0) return out;
+  const mapRes = await db.read<Doc>(
+    'categoryfoodmapping',
+    { mappingType: 'DAY_WISE', day: { $in: open }, foodItemId: { $in: daily.filter((c) => ObjectId.isValid(c._id)).map((c) => new ObjectId(c._id)) } } as never,
+    { projection: { foodItemId: 1, day: 1 } } as never,
+  );
+  if (!mapRes.success) throw new Error('Could not read the day menus');
+  for (const m of (mapRes.data ?? []) as Doc[]) {
+    const id = String(m.foodItemId);
+    const list = out.get(id) ?? [];
+    if (!list.includes(String(m.day))) list.push(String(m.day));
+    out.set(id, list);
+  }
+  return out;
+}
+
+/**
  * POST /api/admin/menu-import/combos
- * { days: [{ date, itemIds }], openDates: string[] }                      -> the combo changes the import would make (nothing saved)
- * { days, openDates, apply: true, keys: string[], stamps: {comboId: iso} } -> saves the ticked changes (keys) in one go
+ * { days: [{ date, itemIds }] }                                           -> the combo changes the import would make, and the combos
+ *                                                                            that belong on each day's menu (nothing saved)
+ * { days, apply: true, keys: string[], stamps: {comboId: iso} }            -> saves the ticked changes (keys) in one go
  *
  * Each item's comboSlot decides where it goes: on a day, the first veg curry replaces the curry of that weekday's Veg Combo (more
  * curries become extra choices), the same for the vegetable, and the first non-veg dish replaces the Non-Veg Combo's dish. When
@@ -43,7 +76,6 @@ export async function POST(request: NextRequest) {
     if (!body) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
     const days = readDays(body.days);
     if (!days) return NextResponse.json({ error: 'days must list up to 14 dates with their item ids' }, { status: 400 });
-    const openDates = Array.isArray(body.openDates) ? (body.openDates as unknown[]).filter((d): d is string => typeof d === 'string' && DATE.test(d)) : [];
 
     const ids = [...new Set(days.flatMap((d) => d.itemIds))].map((id) => new ObjectId(id));
     const [dishRes, comboRes] = await Promise.all([
@@ -59,7 +91,9 @@ export async function POST(request: NextRequest) {
       const at = doc?.updatedAt;
       return at instanceof Date ? at.toISOString() : at ? String(at) : '';
     };
-    const plan = planComboChanges(days, dishes, combos, openDates, pacificToday());
+    const today = pacificToday();
+    const openByCombo = await openDaysByCombo(combos, today);
+    const plan = planComboChanges(days, dishes, combos, (comboId) => openByCombo.get(comboId) ?? [], today);
 
     if (body.apply !== true) {
       // names of every dish shown in the preview (the current choices too)
@@ -71,6 +105,8 @@ export async function POST(request: NextRequest) {
       plan.forEach((c) => (stamps[c.comboId] = stampOf(c.comboId)));
       return NextResponse.json({
         data: {
+          // the daily combos that go on each day's menu with it (tickable in the dialog)
+          placements: planComboPlacements(days, dishes, combos),
           changes: plan.map((c) => ({ key: c.key, date: c.date, comboId: c.comboId, comboName: c.comboName, sectionTitle: c.sectionTitle, slot: c.slot, before: c.before.map(label), after: c.after.map(label), openEarlier: c.openEarlier ?? null })),
           stamps,
           // dishes on these days that have no combo slot yet (they stay out of the combos until one is set in Food Items)
