@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comboSlotLabel, dailyComboWeekday, planComboChanges, sectionSlot, sizeFor, suggestSlot, type SlotCombo, type SlotDish } from './comboSlots';
+import { comboSlotLabel, dailyComboWeekday, planComboChanges, planComboPlacements, sectionSlot, sizeFor, suggestSlot, type SlotCombo, type SlotDish } from './comboSlots';
 
 const dish = (id: string, name: string, extra: Partial<SlotDish> = {}): SlotDish => ({ _id: id, name, veg: true, itemType: 'portions', portions: ['8Oz', '12Oz', '16Oz'], ...extra });
 
@@ -110,6 +110,25 @@ describe('planComboChanges', () => {
     expect(plan[0].openEarlier).toBe('2026-12-03');
     const later = planComboChanges([{ date: thu, itemIds: ['rajma'] }], dishes, combos, ['2026-12-03'], '2026-12-05');
     expect(later[0].openEarlier).toBeUndefined();
+  });
+
+  it('per combo open days: no warning when that combo is not on an open earlier day', () => {
+    const open = (id: string) => (id === 'nt' ? ['2026-12-03'] : []);
+    const plan = planComboChanges([{ date: thu, itemIds: ['rajma', 'chk2'] }], dishes, combos, open, '2026-12-01');
+    expect(plan.find((c) => c.comboId === 'vt')?.openEarlier).toBeUndefined();
+    expect(plan.find((c) => c.comboId === 'nt')?.openEarlier).toBe('2026-12-03');
+  });
+
+  it('puts the day\'s combos on the menu when a dish fills one of their slots, changed or not', () => {
+    const fri = '2026-12-11';
+    const p = planComboPlacements([{ date: thu, itemIds: ['rajma', 'halwa'] }, { date: fri, itemIds: ['chk2', 'kathal'] }], dishes, combos);
+    // Thursday: veg curry -> Veg Combo only; Friday: the vegetable -> Friday Veg Combo (there is no Friday Non-Veg Combo here)
+    expect(p.map((x) => x.key)).toEqual([`${thu}:vt`, `${fri}:vf`]);
+    const same = [vegCombo('vt', 'Thursday', 'rajma', 'kathal')];
+    expect(planComboPlacements([{ date: thu, itemIds: ['rajma'] }], dishes, same).map((x) => x.comboId)).toEqual(['vt']);
+    expect(planComboPlacements([{ date: thu, itemIds: ['halwa', 'unset'] }], dishes, combos)).toEqual([]);
+    const off = [{ ...vegCombo('vt', 'Thursday', 'kale', 'bhindi'), available: false }];
+    expect(planComboPlacements([{ date: thu, itemIds: ['rajma'] }], dishes, off)).toEqual([]);
   });
 
   it('two imported days on the same weekday: the later day wins', () => {

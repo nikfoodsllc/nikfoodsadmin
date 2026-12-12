@@ -60,7 +60,15 @@ interface ComboChangeView {
   openEarlier: string | null;
 }
 
+interface ComboPlacementView {
+  key: string;
+  date: string;
+  comboId: string;
+  comboName: string;
+}
+
 interface ComboPlan {
+  placements: ComboPlacementView[];
   changes: ComboChangeView[];
   stamps: Record<string, string>;
   notSet: string[];
@@ -104,6 +112,8 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
   const [readError, setReadError] = useState('');
   const [comboPlan, setComboPlan] = useState<ComboPlan | null>(null);
   const [comboOn, setComboOn] = useState<Set<string>>(new Set());
+  // daily combos ticked to go on their day's menu (key = date:comboId); unticked keys are remembered so a re-plan keeps the choice
+  const [placeOff, setPlaceOff] = useState<Set<string>>(new Set());
   const [comboLoading, setComboLoading] = useState(false);
   const [comboError, setComboError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -119,6 +129,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
     setReadError('');
     setComboPlan(null);
     setComboOn(new Set());
+    setPlaceOff(new Set());
     setComboError('');
   };
   const close = () => {
@@ -188,11 +199,12 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
     };
   }, [drafts]);
 
+  const placedOn = (date: string) => (comboPlan?.placements ?? []).filter((p) => p.date === date && !placeOff.has(p.key)).map((p) => p.comboId);
   const assignments = (drafts ?? [])
     .filter((d) => d.date)
     .map((d) => ({
       date: d.date,
-      itemIds: d.rows.filter((r) => r.on && r.itemId).flatMap((r) => [r.itemId!, ...r.extras.filter((x) => x.on).map((x) => x.id)]),
+      itemIds: [...d.rows.filter((r) => r.on && r.itemId).flatMap((r) => [r.itemId!, ...r.extras.filter((x) => x.on).map((x) => x.id)]), ...placedOn(d.date)],
       // only the lines typed decide the combo changes (parts brought along by a combo do not)
       typedIds: d.rows.filter((r) => r.on && r.itemId).map((r) => r.itemId!),
     }))
@@ -207,7 +219,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
     if (!drafts || !token) return;
     const days = JSON.parse(planKey) as Array<[string, string[]]>;
     if (days.length === 0) {
-      setComboPlan({ changes: [], stamps: {}, notSet: [] });
+      setComboPlan({ placements: [], changes: [], stamps: {}, notSet: [] });
       return;
     }
     const mine = ++planSeq.current;
@@ -217,12 +229,12 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
         const res = await fetch('/api/admin/menu-import/combos', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ days: days.map(([date, itemIds]) => ({ date, itemIds })), openDates }),
+          body: JSON.stringify({ days: days.map(([date, itemIds]) => ({ date, itemIds })) }),
         });
         const json = await res.json();
         if (mine !== planSeq.current) return;
         if (!res.ok) throw new Error(json.error || 'Could not work out the combo changes');
-        const plan = json.data as ComboPlan;
+        const plan = { ...json.data, placements: json.data?.placements ?? [] } as ComboPlan;
         setComboPlan(plan);
         setComboOn(new Set(plan.changes.map((c) => c.key)));
         setComboError('');
@@ -235,7 +247,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [drafts, planKey, token, openDates]);
+  }, [drafts, planKey, token]);
 
   const comboKeys = (comboPlan?.changes ?? []).filter((c) => comboOn.has(c.key)).map((c) => c.key);
 
@@ -246,7 +258,7 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
         const res = await fetch('/api/admin/menu-import/combos', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ days: assignments.map((a) => ({ date: a.date, itemIds: a.typedIds })), openDates, apply: true, keys: comboKeys, stamps: comboPlan?.stamps ?? {} }),
+          body: JSON.stringify({ days: assignments.map((a) => ({ date: a.date, itemIds: a.typedIds })), apply: true, keys: comboKeys, stamps: comboPlan?.stamps ?? {} }),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Could not save the combo changes');
@@ -405,12 +417,31 @@ export default function MenuImportDialog({ token, open, onClose, items, preferId
                 {comboLoading && <CircularProgress size={14} />}
               </Box>
               <Typography color="text.secondary" sx={{ mb: 1, fontSize: 14.5 }}>
-                From each item&apos;s Combo Slot: the first veg curry, vegetable and non-veg dish of a day go into that day&apos;s combos, more become extra choices. Ticked changes are saved to the combos when you press the button below.
+                From each item&apos;s Combo Slot: the first veg curry, vegetable and non-veg dish of a day go into that day&apos;s combos, more become extra choices. Ticked combos go on their day&apos;s menu, and ticked changes are saved to the combos when you press the button below.
               </Typography>
               {comboError && (
                 <Alert severity="error" sx={{ mb: 1 }}>
                   {comboError}
                 </Alert>
+              )}
+              {(comboPlan?.placements ?? []).length > 0 && (
+                <Box sx={{ mb: 1 }}>
+                  <Typography sx={{ fontWeight: 600, fontSize: 15 }}>Put on the menu</Typography>
+                  {(comboPlan?.placements ?? []).map((p) => (
+                    <FormControlLabel
+                      key={p.key}
+                      sx={{ display: 'flex', mr: 0, alignItems: 'flex-start', '& .MuiFormControlLabel-label': { fontSize: 15, overflowWrap: 'anywhere', pt: 0.5 } }}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={!placeOff.has(p.key)}
+                          onChange={(e) => setPlaceOff((prev) => { const n = new Set(prev); if (e.target.checked) n.delete(p.key); else n.add(p.key); return n; })}
+                        />
+                      }
+                      label={`${formatDateWithDay(p.date)} · ${p.comboName}`}
+                    />
+                  ))}
+                </Box>
               )}
               {comboPlan && comboPlan.changes.length === 0 && !comboLoading && (
                 <Typography variant="body2" color="text.secondary">
